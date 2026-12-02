@@ -12,7 +12,8 @@ val releaseKeys = File(System.getProperty("user.home"), ".config/peppermint-andr
 
 android {
     namespace  = "dev.kaleve.peppermint"
-    compileSdk = 37
+    // Compose 1.13 needs API 37.1; targetSdk stays at 36, so runtime behaviour does not change.
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     defaultConfig {
         applicationId = "dev.kaleve.peppermint"
@@ -56,7 +57,7 @@ android {
 }
 
 dependencies {
-    val bom = platform("androidx.compose:compose-bom:2026.09.00")
+    val bom = platform("androidx.compose:compose-bom:2026.11.01")
     implementation(bom)
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
