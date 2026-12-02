@@ -30,9 +30,9 @@ export function storyMaterial(storyId: number) {
  *  another report on the same story and the discussion, each labelled as what it is. */
 function itemText(i: any) {
   const m = json<any>(i.meta, {});
-  const own = readableGrade(itemGrade({ ...i, meta: { ...m, coverage: undefined, discussion: undefined } })) ? (i.body || i.summary || "") : "(the page could not be read)";
+  const own = readableGrade(itemGrade({ ...i, meta: { ...m, coverage: undefined, coverage2: undefined, discussion: undefined } })) ? (i.body || i.summary || "") : "(the page could not be read)";
   const parts = [`[${i.source}] ${i.title}\n${own}`];
-  if (m.coverage?.text) parts.push(`[${m.coverage.site}, another report on the same story] ${m.coverage.title}\n${m.coverage.text}`);
+  for (const c of [m.coverage, m.coverage2]) if (c?.text) parts.push(`[${c.site}, another report on the same story] ${c.title}\n${c.text}`);
   if (m.discussion) parts.push(`[Hacker News discussion: what commenters say about the link, not the article itself]\n${m.discussion}`);
   return parts.join("\n\n---\n\n");
 }

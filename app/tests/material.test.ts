@@ -129,3 +129,32 @@ test("a brief is written only for a story with more to read than a card shows; a
   expect(s).not.toContain("The source gives no details.");
   expect(s).toContain('"material":"short"');
 });
+
+test("other reports: searched with and without the kicker, matched by the event, not just the subject", async () => {
+  const { searchQueries, sameEvent } = await import("../server/material");
+  const t = "Beschäftigung in der Autoindustrie: Autobranche verzeichnet monatlichen Verlust von 4.000 Jobs";
+  expect(searchQueries(t)).toEqual(["Autobranche verzeichnet monatlichen Verlust von 4.000 Jobs", t]);
+  expect(searchQueries("Apple ships a new Mac")).toEqual(["Apple ships a new Mac"]);
+  const at = now();
+  const hit = (title: string, days = 0) => ({ url: `https://x/${title}`, title, description: "", published: at - days * 86400_000, source: "x", image: null });
+  const same = hit("Autobranche: Monatlicher Verlust von 4.000 Jobs in der Autoindustrie");
+  const subject = hit("Autoindustrie: Neue Modelle auf der IAA");
+  const old = hit("Autobranche verzeichnet monatlichen Verlust von 4.000 Jobs", 10);
+  expect(await sameEvent(t, at, [subject, old, same])).toEqual([same]);
+});
+
+test("a story left with only its headline is researched once more a few hours later, and only once", async () => {
+  const { RETRY_AFTER } = await import("../server/material");
+  db.query("INSERT INTO users (id, name, created_at) VALUES (472, 'r', ?)").run(now());
+  const src = (db.query("INSERT INTO sources (owner_id, kind, name, created_at) VALUES (472, 'feed', 'ZEIT', ?) RETURNING id").get(now()) as any).id;
+  const mk = (meta: object) => {
+    const st = (db.query("INSERT INTO stories (owner_id, title, keys, tags, first_at, last_at) VALUES (472, 'x', '[]', '{}', ?, ?) RETURNING id").get(now(), now()) as any).id;
+    db.query("INSERT INTO items (owner_id, source_id, ext_id, title, body, published_at, fetched_at, tagged, story_id, meta) VALUES (472, ?, ?, 'Walled', 'Jetzt abonnieren und weiterlesen.', ?, ?, 1, ?, ?)")
+      .run(src, `r${st}`, now() - 3 * 3600_000, now(), st, JSON.stringify(meta));
+    return st as number;
+  };
+  expect(needsResearch(mk({ researched: now() - 60_000, unreadable: true }))).toBe(false); // too soon
+  expect(needsResearch(mk({ researched: now() - RETRY_AFTER, unreadable: true }))).toBe(true);
+  expect(needsResearch(mk({ researched: now() - RETRY_AFTER, unreadable: true, retried: now() - RETRY_AFTER }))).toBe(false);
+  expect(needsResearch(mk({ researched: now() - RETRY_AFTER, unreadable: true, judgedEmpty: true }))).toBe(false); // Claude read it and found nothing
+});

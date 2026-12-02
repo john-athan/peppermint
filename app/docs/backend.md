@@ -148,12 +148,13 @@ script or error page), `thin` (under 60 words), `partial` (under 180), `full`. P
 | Original page | the link is a wrapper (archive.org copy, AMP, a redirect link) | the page's own text replaces the body |
 | Archived copy | the page was walled or thin | the newest Wayback snapshot's text |
 | Discussion | an HN item that is still short | the top-level comments (`meta.discussion`); enough for a brief that says it retells the discussion |
-| Other report | still nothing readable | one Bing News hit sharing at least 3 and 60 % of the headline's words (`meta.coverage`) |
+| Other reports | still nothing readable | Bing News, searched for the headline without its kicker and with it; hits within 3 days that share at least two words go to Haiku, which picks those reporting the very same event (without Claude: 3 shared words and half the headline, numbers counting twice); up to two readable ones are kept (`meta.coverage`, `meta.coverage2`) |
 
 | Rule | Why |
 |---|---|
 | Research runs inside the brief's own stream and sends `status` events; the card shows a shimmer and the step | only that card waits; Today and every other card stay usable |
 | One run per story, joined by every lens and the background warm-up; 25 s at most | a slow site never piles up fetches |
+| A story left headline-only is researched once more 2 h later, while it is under 48 h old (`meta.retried`); not when Claude read the material and found nothing (`meta.judgedEmpty`) | other outlets often report hours after the first; on 02.12.2026 a ZEIT paywall story stayed empty although others had it |
 | A page that only showed a wall goes to Claude as "(the page could not be read)" | Claude cannot describe a login page it never sees |
 | Claude answers `@thin` when the material has nothing to write about; `thinGuard` holds the first characters back | the reader never sees the word or a paragraph about missing material |
 | Nothing found: every item gets `meta.unreadable`, the card is slim (headline, "Open the original"), the score gets "Only the headline could be read" (-0.3), `seen` and `skip` on it move no weight | the headline still shows, but it neither leads nor teaches the palate |
