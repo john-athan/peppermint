@@ -1,6 +1,8 @@
 // A chart as a static SVG, for places without the app: the morning briefing email (turned into a PNG there, since
 // mail apps do not show SVG). Same data rules as <Chart> (shared/chart.ts); fixed light colours on a card of paper.
-import { format, hi, lo, ticks, type Chart } from "../shared/chart";
+import { format, formatValue, hi, lo, ticks, type Chart } from "../shared/chart";
+import { mapLayout, type Geo } from "../shared/geo";
+import GEO from "../shared/geo.gen.json";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,7 +20,7 @@ export function chartSvg(c: Chart, lang: string): string {
     (c.subtitle ? `<text x="0" y="40" font-size="13.5" fill="${MUTED}">${esc(c.subtitle)}</text>` : "");
   const top = c.subtitle ? 60 : 38;
   const many = c.series.length > 1 && (c.type === "line" || c.type === "area" || c.labels.length > 6);
-  const body = many ? lines(c, lang, top) : bars(c, lang, top);
+  const body = c.type === "map" ? map(c, lang) : many ? lines(c, lang, top) : bars(c, lang, top);
   const foot = c.source ? `<text x="0" y="${body.h + top + 22}" font-size="11.5" fill="${MUTED}">${esc((lang === "de" ? "Quelle: " : "Source: ") + c.source)}</text>` : "";
   const H = body.h + top + (c.source ? 30 : 6) + PADY * 2;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${OUTER}" height="${H}" viewBox="0 0 ${OUTER} ${H}" font-family='${FONT}'><rect x=".5" y=".5" width="${OUTER - 1}" height="${H - 1}" rx="18" fill="${PAL.paper}" stroke="${RULE}"/><g transform="translate(${PADX} ${PADY})">${head}<g transform="translate(0 ${top})">${body.svg}</g>${foot}</g></svg>`;
@@ -43,6 +45,23 @@ function bars(c: Chart, lang: string, _top: number) {
       `<text x="${labelW + plot + 10}" y="${y + 20}" font-size="13.5" font-weight="700" fill="${INK}">${esc(val(v))}</text>`;
   }).join("");
   return { svg, h: c.labels.length * row };
+}
+
+/** A map: countries and states shaded by value, other places as circles; the values once more as a list underneath,
+ *  since a picture in a mail cannot be pointed at. */
+function map(c: Chart, lang: string) {
+  const m = mapLayout(GEO as Geo, c, W, { fmt: v => format(c, v, lang, true), tw: t => t.length * 6.6 });
+  const shade = [1, 0.26, 0.42, 0.58, 0.78, 1];
+  const drawn = `<g stroke-linejoin="round">${m.base.map(d => `<path d="${d}" fill="${PAL.bg}" stroke="${PAL.paper}" stroke-width=".8"/>`).join("")}` +
+    m.borders.map(d => `<path d="${d}" fill="none" stroke="${RULE}" stroke-width=".6"/>`).join("") +
+    m.areas.filter(a => a.d).map(a => `<path d="${a.d}" fill-rule="evenodd" fill="${a.level ? (a.neg ? SLOTS[4] : SLOTS[0]) : PAL.dim}" fill-opacity="${shade[a.level]}" stroke="${PAL.paper}" stroke-width=".9"/>`).join("") +
+    m.points.map(p => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${p.r.toFixed(1)}" fill="${SLOTS[0]}" fill-opacity=".82" stroke="${PAL.paper}" stroke-width="1.5"/>`).join("") +
+    [...m.areas.filter(a => a.label).map(a => ({ x: a.x, y: a.y + 4, t: a.label!, anchor: "middle" })), ...m.points.filter(p => p.label).map(p => ({ x: p.anchor === "start" ? p.x + p.r + 3 : p.x - p.r - 3, y: p.y + 4, t: p.label!, anchor: p.anchor }))]
+      .map(l => `<text x="${l.x.toFixed(1)}" y="${l.y.toFixed(1)}" font-size="11.5" font-weight="650" text-anchor="${l.anchor}" fill="${INK}" stroke="${PAL.paper}" stroke-width="3" paint-order="stroke">${esc(l.t)}</text>`).join("") + "</g>";
+  // the list: largest first, at most eight
+  const rows = c.labels.map((l, i) => ({ l, v: c.series[0]?.values[i] ?? null })).filter(r => r.v != null).sort((a, b) => (hi(b.v) ?? 0) - (hi(a.v) ?? 0)).slice(0, 8);
+  const list = rows.map((r, k) => `<text x="${(k % 2) * (W / 2)}" y="${m.h + 24 + Math.floor(k / 2) * 20}" font-size="12.5" fill="${INK}">${esc(r.l.slice(0, 30))} <tspan font-weight="700">${esc(formatValue(c, r.v, lang))}</tspan></text>`).join("");
+  return { svg: `<svg x="0" y="0" width="${W}" height="${m.h}" viewBox="0 0 ${W} ${m.h}" overflow="hidden">${drawn}</svg>${list}`, h: m.h + (rows.length ? 14 + Math.ceil(rows.length / 2) * 20 : 0) };
 }
 
 /** Several series over the labels as lines, with a light grid and a legend underneath. */

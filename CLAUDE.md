@@ -57,6 +57,7 @@ Look here first. If something close exists, extend it; do not write a second one
 | Dates, numbers | `ago`, `dayLabel`, `signed` | `client/lib/format.ts` |
 | Animation, springs, haptics | `animate`, `flyTo` (one element or several, to a tab), `steepIn`, `var(--spring)`/`var(--snappy)` in CSS | `client/lib/motion.ts` |
 | Charts | `shared/chart.ts` (format), `<Chart>` (drawing) | |
+| Maps (countries, states, places, amounts) | `"type": "map"` in a chart; `resolve`, `mapLayout` (layout for app and email), `loadGeo` (outlines, once) | `shared/geo.ts`, `client/lib/geo.ts` |
 | Stand-in for a missing picture | `<Emblem spec seed wide small>`; `emblemFor(card)` picks motif and mood (tagger, else topic), moods in `.emblem` in `app.css` | `client/components/Emblem.svelte`, `shared/emblem.ts` |
 | API shapes (Card, Edition, Block, Draft…) | import the type | `shared/types.ts` |
 | Buttons | `.primary` (filled), `.ghost` (outlined, mint when `aria-pressed`), `.link-btn` (text); `.sm` for a 30 px pill, `.full` for the big one; `.danger` only recolours | button block in `client/app.css` |

@@ -6,7 +6,10 @@
 //
 // One series: "data" maps labels to numbers. Several: "x" lists the labels, "series" maps each name to its values.
 // A value can be a range [low, high]. Everything else is optional:
-//   type      "bar" (default for labels), "column", "line" (default for 4+ ordered labels like years), "area", "stacked"
+//   type      "bar" (default for labels), "column", "line" (default for 4+ ordered labels like years), "area", "stacked",
+//             "map": countries and states (Germany, Austria, Switzerland, US) by name, coloured by value; any other
+//             place needs its position in "places": { "Wolfsburg": [52.42, 10.79] } ([lat, lon]) and is a circle
+//             sized by its value. A map may have no numbers at all: then it only shows where things are.
 //   title, subtitle, source, note
 //   unit      "min", "km", "%", "€", "$", ...    format  "number" (default), "percent", "duration" (seconds), "currency"
 //   highlight one label (or series) to emphasise; the rest go grey
@@ -14,26 +17,28 @@
 //   sort      true: bars largest first
 // This module turns that into one normalized shape, formats numbers, and picks axis ticks; the drawing is Chart.svelte.
 
-export type ChartType = "bar" | "column" | "line" | "area" | "stacked";
+export type ChartType = "bar" | "column" | "line" | "area" | "stacked" | "map";
 export type Value = number | [number, number] | null;
 export type ChartSpec = {
   type?: ChartType; title?: string; subtitle?: string; source?: string; note?: string;
   unit?: string; format?: "number" | "percent" | "duration" | "currency";
   data?: Record<string, Value>; x?: (string | number)[]; series?: Record<string, Value[]>;
-  highlight?: string; hero?: boolean; sort?: boolean;
+  highlight?: string; hero?: boolean; sort?: boolean; places?: Record<string, [number, number]>;
 };
 export type Series = { name: string; values: Value[]; slot: number };
 export type Chart = {
   type: ChartType; title: string; subtitle: string; source: string; note: string;
   unit: string; format: "number" | "percent" | "duration" | "currency";
   labels: string[]; series: Series[]; highlight: string | null; hero: boolean; sort: boolean;
+  /** map only: [lat, lon] of each label that is no country or state */
+  places: Record<string, [number, number]>;
   /** decimals used for every value in this chart, so 22.4 never stands next to 9.55 */
   digits: number;
 };
 
 /** Series past this many fold into "Other": six categorical slots passed the colour checks in both themes. */
 export const MAX_SERIES = 6;
-const TYPES: ChartType[] = ["bar", "column", "line", "area", "stacked"];
+const TYPES: ChartType[] = ["bar", "column", "line", "area", "stacked", "map"];
 const str = (v: unknown, max = 160) => typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "";
 const num = (v: unknown): number | null => typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null;
 function value(v: unknown): Value {
@@ -50,6 +55,16 @@ export function normalize(input: unknown): { chart: Chart } | { error: string } 
   if (!s || typeof s !== "object" || Array.isArray(s)) return { error: "A chart is a JSON object, like { \"data\": { \"A\": 3, \"B\": 5 } }." };
   // several series written inside "data" ({"data": {"x": [...], "series": {...}}}) mean the same as at the top level
   if (s.data && Array.isArray(s.data.x) && s.data.series && typeof s.data.series === "object" && !s.series) s = { ...s, x: s.data.x, series: s.data.series, data: undefined };
+  // a map: positions of places, and places named only there are shown without a value
+  const isMap = s.type === "map";
+  const places: Record<string, [number, number]> = {};
+  if (isMap && s.places && typeof s.places === "object" && !Array.isArray(s.places)) {
+    for (const [k, v] of Object.entries(s.places)) {
+      const at = Array.isArray(v) ? v.map(num) : v && typeof v === "object" ? [num((v as any).lat), num((v as any).lon ?? (v as any).lng)] : [];
+      if (at.length === 2 && at[0] != null && at[1] != null && Math.abs(at[0]) <= 90 && Math.abs(at[1]) <= 180) places[str(k, 80)] = [at[0], at[1]];
+    }
+    if (!s.data && !s.series && Object.keys(places).length) s = { ...s, data: Object.fromEntries(Object.keys(places).map(k => [k, null])) };
+  }
   let labels: string[] = [], series: Series[] = [];
   if (s.data && typeof s.data === "object" && !Array.isArray(s.data)) {
     labels = Object.keys(s.data).map(k => str(k, 80)).filter(Boolean);
@@ -64,7 +79,8 @@ export function normalize(input: unknown): { chart: Chart } | { error: string } 
   } else return { error: "Add \"data\" (label to number) or \"x\" with \"series\" (name to numbers)." };
   if (!labels.length) return { error: "The chart has no labels." };
   if (labels.length > 60) return { error: "At most 60 labels fit a chart; group the rest." };
-  if (!series.some(se => se.values.some(v => v != null))) return { error: "No numbers found: values must be numbers, or [low, high] ranges." };
+  if (isMap && series.length > 1) return { error: "A map shows one set of values: use \"data\" (place to number)." };
+  if (!isMap && !series.some(se => se.values.some(v => v != null))) return { error: "No numbers found: values must be numbers, or [low, high] ranges." };
   // past six series the smallest fold into "Other", so no seventh colour is ever invented
   if (series.length > MAX_SERIES) {
     const total = (se: Series) => se.values.reduce<number>((a, v) => a + Math.abs(hi(v) ?? 0), 0);
@@ -80,13 +96,13 @@ export function normalize(input: unknown): { chart: Chart } | { error: string } 
   const fmt = ["number", "percent", "duration", "currency"].includes(s.format) ? s.format : s.unit === "%" ? "percent" : ["€", "$", "£", "EUR", "USD", "GBP", "CHF"].includes(s.unit) ? "currency" : "number";
   // one rounding for the whole chart: as many decimals as its values need, at most two (none from 100 up)
   const nums = series.flatMap(se => se.values.flatMap(v => v == null ? [] : Array.isArray(v) ? v : [v]));
-  const big = Math.max(...nums.map(Math.abs)) >= 100;
+  const big = Math.max(0, ...nums.map(Math.abs)) >= 100;
   const digits = big ? 0 : Math.min(2, Math.max(0, ...nums.map(n => (String(n).split(".")[1] ?? "").length)));
   return { chart: {
     digits, type, title: str(s.title), subtitle: str(s.subtitle, 240), source: str(s.source, 120), note: str(s.note, 240),
     unit: fmt === "percent" ? "%" : str(s.unit, 12), format: fmt, labels, series,
     highlight: typeof s.highlight === "string" && (labels.includes(s.highlight) || series.some(se => se.name === s.highlight)) ? s.highlight : null,
-    hero: s.hero === true, sort: s.sort === true,
+    hero: s.hero === true, sort: s.sort === true, places,
   } };
 }
 
@@ -129,7 +145,7 @@ export function ticks(min: number, max: number, count = 5): number[] {
 
 /** A sentence describing the chart, for screen readers and as the image's accessible name. */
 export function describe(c: Chart, lang: string): string {
-  const kind = { bar: "Bar chart", column: "Column chart", line: "Line chart", area: "Area chart", stacked: "Stacked bar chart" }[c.type];
+  const kind = { bar: "Bar chart", column: "Column chart", line: "Line chart", area: "Area chart", stacked: "Stacked bar chart", map: "Map" }[c.type];
   if (c.series.length === 1) return `${kind}${c.title ? `: ${c.title}` : ""}. ${c.labels.map((l, i) => `${l} ${formatValue(c, c.series[0].values[i], lang)}`).join("; ")}.`;
   return `${kind}${c.title ? `: ${c.title}` : ""}, ${c.series.length} series (${c.series.map(s => s.name).join(", ")}) over ${c.labels.length} labels.`;
 }

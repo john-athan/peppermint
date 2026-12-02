@@ -11,6 +11,7 @@ import { harvest, clusterPending, refreshBodies, type PullEvent } from "./pipeli
 import { mediaState, pruneMedia, serveMedia } from "./media";
 import { cardFigures, entitiesFor, HOST, iconFor, iconsByName, siteIcon, sourceIcon, queueImages, queueStoryImages, storyFigures, storyImage } from "./images";
 import { heroChart, withoutCharts } from "../shared/chart";
+import GEO from "../shared/geo.gen.json";
 import { normalizeEmblem } from "../shared/emblem";
 import { applySignal, buildEdition, feedPage, rules, scoreStories, SIGNAL_KINDS, slotNow } from "./palate";
 import { shortStory, standIn, unreadable } from "./material";
@@ -269,6 +270,9 @@ route("POST", "/api/briefing/send", async ({ owner }) => {
 setVoiceBundle(join(DIST, "kokoro.web.js"));
 route("GET", "/api/voice", () => J(voiceManifest()));
 route("GET", "/api/sky", async () => J({ code: await weatherCode() }));
+// the outlines map charts draw (shared/geo.ts), fetched once by a page that shows a map
+const GEO_BODY = JSON.stringify(GEO);
+route("GET", "/api/geo", () => new Response(GEO_BODY, { headers: { "content-type": "application/json", "cache-control": "private, max-age=86400" } }));
 // what the natural voice produced on a device (numbers only), so a broken GPU path shows up in the log
 route("POST", "/api/voice/report", async ({ req }) => {
   const b = await body(req);

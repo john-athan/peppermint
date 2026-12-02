@@ -206,6 +206,16 @@ the chart instead of the picture, and the reader puts it under the headline. Stu
 a live drawing) and "Chart from my numbers" (Claude reads the draft). Colours: six slots led by peppermint green,
 checked with the dataviz validator in both themes; more than six series fold into "Other".
 
+**Maps** (`"type": "map"`, `shared/geo.ts`): labels that name a country, or a state of Germany, Austria, Switzerland
+or the US (German or English names, ISO codes, "Kanton"/"Freistaat" dropped), are drawn as shapes shaded in five
+steps from zero to the largest value; any other place comes with `"places": { "Zwickau": [50.72, 12.49] }` (lat, lon)
+and is a circle whose area follows its value. Values may be left out (`null`, or only `places`): then the map shows
+where things are. The view frames what is labelled (Equal Earth when it spans more than 70 degrees of longitude,
+plain degrees otherwise), shows state borders once it is about one country wide, and lists labels it could not place
+under the map. Outlines are `shared/geo.gen.json` (Natural Earth, public domain, built by `tools/geo.ts`, 217 KB, 84 KB
+gzipped), served at `/api/geo` and loaded by the page only when a map is shown; the email draws the same layout with
+the values listed underneath.
+
 ### The agent
 
 One input bar on Today, Palate, the Reader and the dossier page. Where you type sets the scope. Nothing the agent makes

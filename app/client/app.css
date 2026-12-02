@@ -800,6 +800,17 @@ a.ent:hover { box-shadow: 0 0 0 1.5px var(--mint); }
 .pm-chart .ch-tip-r span { opacity: .75; }
 .pm-chart .ch-tip .key.line { height: 3px; }
 .pm-chart .ch-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 11.5px; color: var(--muted); }
+.pm-chart .map path, .pm-chart .map circle { transition: opacity .15s ease; }
+.pm-chart svg.is-map { overflow: hidden; border-radius: 10px; background: var(--surface); }
+.pm-chart .land { fill: var(--surface-2); stroke: var(--surface); stroke-width: .8; stroke-linejoin: round; pointer-events: none; }
+.pm-chart .inner { fill: none; stroke: color-mix(in srgb, var(--ink) 16%, transparent); stroke-width: .6; stroke-linejoin: round; pointer-events: none; }
+.pm-chart .region { stroke: var(--surface); stroke-width: .9; stroke-linejoin: round; fill-rule: evenodd; cursor: crosshair; }
+.pm-chart .pin { fill-opacity: .82; stroke: var(--surface); stroke-width: 1.5; cursor: crosshair; }
+.pm-chart .map .dim { opacity: .4; }
+.pm-chart .place { font: 650 11.5px var(--font-body); fill: var(--ink); paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; font-variant-numeric: tabular-nums; }
+.pm-chart .ch-scale { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 11.5px; color: var(--muted); }
+.pm-chart .ch-ramp { display: inline-flex; gap: 2px; }
+.pm-chart .ch-ramp i { width: 18px; height: 8px; border-radius: 2px; background: var(--k); }
 .pm-chart .ch-table-wrap { overflow-x: auto; }
 .pm-chart .ch-table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
 .pm-chart .ch-table th, .pm-chart .ch-table td { padding: 6px 10px 6px 0; text-align: left; border-bottom: 1px solid var(--rule); }

@@ -5,6 +5,8 @@
   // double-click to isolate), hover and keyboard tooltips (a snapping crosshair on lines), a table view, PNG export.
   // `compact` is the card version: no controls, no tooltips (a tap opens the story), direct labels only.
   import { type Chart, type Value, describe, format, formatValue, hi, lo, ticks } from "../../shared/chart";
+  import { type Geo, mapLayout } from "../../shared/geo";
+  import { loadGeo } from "../lib/geo";
 
   let { chart, lang = "en", compact = false }: { chart: Chart; lang?: string; compact?: boolean } = $props();
 
@@ -12,6 +14,10 @@
   let active = $state<number | null>(null), activeSeries = $state<number | null>(null), tip = $state<{ x: number; y: number } | null>(null);
   let fig: HTMLElement | undefined = $state(), svgEl: SVGSVGElement | undefined = $state();
   $effect(() => { sorted = chart.sort; hidden = []; range = 0; });
+  // a map: the outlines arrive once per page, the first time one is shown
+  const isMap = $derived(chart.type === "map");
+  let geo = $state<Geo | null>(null), geoFailed = $state(false);
+  $effect(() => { if (isMap && !geo) loadGeo().then(g => (geo = g), () => (geoFailed = true)); });
 
   // ---- text measurement (tick and value labels decide margins) ----
   let ctx: CanvasRenderingContext2D | null = null;
@@ -67,8 +73,13 @@
   type Hit = { x: number; y: number; w: number; h: number; i: number; s: number | null };
   type Tick = { pos: number; text: string };
 
+  // fill strength of a map's value classes, from "no value" to the largest fifth
+  const SHADE = [1, 0.26, 0.42, 0.58, 0.78, 1];
+  const Mp = $derived(isMap && geo && W ? mapLayout(geo, chart, Math.max(240, W), { compact, fmt: v => fmt(v), tw: t => tw(t, 11.5, 650) }) : null);
+
   const L = $derived.by(() => {
     const w = Math.max(240, W || 600), n = idx.length, ns = visible.length;
+    if (isMap) return { w, height: Mp?.h ?? 0, marks: [] as Mark[], hits: [] as Hit[], cats: [] as { x: number; y: number; text: string; anchor: string; w?: number }[], grid: [] as Tick[], axis: null, plot: { x: 0, y: 0, w, h: 0 }, lines: [] as any[], xs: [] as number[], endLabels: false };
     const all = visible.flatMap(s => idx.map(i => s.values[i]));
     const marks: Mark[] = [], hits: Hit[] = [], cats: { x: number; y: number; text: string; anchor: string; w?: number }[] = [];
     let height = 0, grid: Tick[] = [], axis: "x" | "y" | null = null, plot = { x: 0, y: 0, w: 0, h: 0 };
@@ -201,6 +212,8 @@
     } else { active = h.i; activeSeries = h.s; tip = { x: p.x, y: p.y }; }
   }
   const leave = () => { active = null; activeSeries = null; tip = null; };
+  function mapMove(e: PointerEvent, i: number) { if (compact) return; const p = hitAt(e); if (!p) return; active = i; activeSeries = null; tip = p; }
+  const mapAt = (i: number) => { const a = Mp?.areas.find(x => x.i === i) ?? Mp?.points.find(x => x.i === i); return a ? { x: a.x, y: a.y } : { x: L.w / 2, y: 30 }; };
   function key(e: KeyboardEvent) {
     const fwd = ["ArrowRight", "ArrowDown"].includes(e.key), back = ["ArrowLeft", "ArrowUp"].includes(e.key);
     if (e.key === "Escape") { leave(); return; }
@@ -208,7 +221,7 @@
     e.preventDefault();
     const k = active == null ? (fwd ? 0 : idx.length - 1) : Math.max(0, Math.min(idx.length - 1, idx.indexOf(active) + (fwd ? 1 : -1)));
     active = idx[k]; activeSeries = null;
-    tip = lineLike || chart.type === "column" ? { x: L.xs[k], y: L.plot.y + 10 } : { x: L.w / 2, y: (L.hits.find(h => h.i === active)?.y ?? 0) + 30 };
+    tip = isMap ? mapAt(active) : lineLike || chart.type === "column" ? { x: L.xs[k], y: L.plot.y + 10 } : { x: L.w / 2, y: (L.hits.find(h => h.i === active)?.y ?? 0) + 30 };
   }
   function toggle(name: string, e: MouseEvent) {
     const isolate = e.altKey || e.detail === 2;
@@ -266,7 +279,7 @@
       {/if}
       <div class="ch-tools">
         {#each ranges as r}<button type="button" aria-pressed={range === r} onclick={() => (range = r)}>{r ? `${T.last} ${r}` : T.all}</button>{/each}
-        {#if !lineLike && chart.type !== "column" && chart.labels.length > 2}<button type="button" aria-pressed={sorted} onclick={() => (sorted = !sorted)}>{T.sort}</button>{/if}
+        {#if !lineLike && chart.type !== "column" && !isMap && chart.labels.length > 2}<button type="button" aria-pressed={sorted} onclick={() => (sorted = !sorted)}>{T.sort}</button>{/if}
         <button type="button" aria-pressed={table} onclick={() => (table = !table)}>{table ? T.chart : T.table}</button>
         <button type="button" onclick={savePng} aria-label={lang === "de" ? "Als Bild speichern" : "Save as image"}>{T.png}</button>
       </div>
@@ -284,7 +297,27 @@
     <div class="ch-plot" bind:clientWidth={W} role="application" aria-roledescription={lang === "de" ? "Diagramm" : "chart"} aria-label={describe(chart, lang)}
       tabindex={compact ? -1 : 0} onkeydown={key} onpointerleave={leave} onblur={leave}>
       {#if W}
-        <svg bind:this={svgEl} width={L.w} height={L.height} viewBox="0 0 {L.w} {L.height}" role="img" aria-hidden="true">
+        {#if isMap && !Mp}
+          <p class="hint">{geoFailed ? (lang === "de" ? "Die Karte konnte nicht geladen werden." : "The map could not be loaded.") : ""}</p>
+        {/if}
+        <svg bind:this={svgEl} class:is-map={isMap} width={L.w} height={L.height} viewBox="0 0 {L.w} {L.height}" role="img" aria-hidden="true">
+          {#if Mp}
+            <g class="map">
+              {#each Mp.base as d}<path class="land" d={d} />{/each}
+              {#each Mp.borders as d}<path class="inner" d={d} />{/each}
+              {#each Mp.areas as a}{#if a.d}
+                <path class="region" class:dim={(active != null && a.i !== active) || (!!chart.highlight && chart.labels[a.i] !== chart.highlight)} d={a.d}
+                  fill={a.level ? (a.neg ? "var(--c6)" : "var(--c1)") : "var(--c-dim)"} fill-opacity={SHADE[a.level]}
+                  onpointermove={(e) => mapMove(e, a.i)} onpointerdown={(e) => mapMove(e, a.i)} />
+              {/if}{/each}
+              {#each Mp.points as p}
+                <circle class="pin" class:dim={(active != null && p.i !== active) || (!!chart.highlight && chart.labels[p.i] !== chart.highlight)} cx={p.x} cy={p.y} r={p.r}
+                  fill={(hi(chart.series[0]?.values[p.i] ?? null) ?? 0) < 0 ? "var(--c6)" : "var(--c1)"} onpointermove={(e) => mapMove(e, p.i)} onpointerdown={(e) => mapMove(e, p.i)} />
+              {/each}
+              {#each Mp.areas as a}{#if a.label}<text class="place" x={a.x} y={a.y + 4} text-anchor="middle">{a.label}</text>{/if}{/each}
+              {#each Mp.points as p}{#if p.label}<text class="place" x={p.anchor === "start" ? p.x + p.r + 3 : p.x - p.r - 3} y={p.y + 4} text-anchor={p.anchor}>{p.label}</text>{/if}{/each}
+            </g>
+          {/if}
           {#if L.axis === "y"}
             {#each L.grid as g}<line class="grid" x1={L.plot.x} x2={L.plot.x + L.plot.w} y1={g.pos} y2={g.pos} /><text class="tick" x={L.plot.x - 8} y={g.pos + 4} text-anchor="end">{g.text}</text>{/each}
           {:else if L.axis === "x"}
@@ -323,6 +356,15 @@
           </div>
         {/if}
       {/if}
+    </div>
+  {/if}
+  {#if Mp && !compact && (Mp.legend.length || Mp.missing.length)}
+    <div class="ch-scale">
+      {#if Mp.legend.length}
+        <span class="ch-ramp">{#each Mp.legend as l}<i style:--k={Mp.areas.some(a => a.neg) && !Mp.areas.some(a => a.level && !a.neg) ? "var(--c6)" : "var(--c1)"} style:opacity={SHADE[l.level]}></i>{/each}</span>
+        <span>{fmt(0, true)} {lang === "de" ? "bis" : "to"} {fmt(Mp.legend[4].to, true)}</span>
+      {/if}
+      {#if Mp.missing.length}<span>{lang === "de" ? "Nicht auf der Karte" : "Not on the map"}: {Mp.missing.join(", ")}</span>{/if}
     </div>
   {/if}
   {#if !compact && (chart.source || chart.note)}

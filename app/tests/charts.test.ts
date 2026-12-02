@@ -93,3 +93,33 @@ test("a brief's hero chart reaches the card; Studio keeps chart blocks", async (
   expect(s.brief).toBe("Carbon takes twice as long.");
   expect(s.chart).toMatchObject({ hero: true, labels: ["Carbon", "Opus"] });
 });
+
+test("maps: countries and states by name, other places by their position, a map without amounts", async () => {
+  const { resolve, mapLayout } = await import("../shared/geo");
+  const { chartSvg } = await import("../server/chartsvg");
+  const geo = (await import("../shared/geo.gen.json")).default as any;
+  const at = resolve(geo, ["Bayern", "Freistaat Sachsen", "Lower Saxony", "Frankreich", "USA", "Kanton Zürich", "Wolfsburg", "Atlantis"], { Wolfsburg: [52.42, 10.79] });
+  expect(at.map(h => h == null ? null : h.kind === "point" ? "point" : h.shape.id)).toEqual(["DE-BY", "DE-SN", "DE-NI", "FR", "US", "CH-ZH", "point", null]);
+  // Georgia is the US state among US states, the country among countries
+  expect((resolve(geo, ["Georgia", "Texas"], {})[0] as any).shape.id).toBe("US-GA");
+  expect((resolve(geo, ["Georgia", "Armenien"], {})[0] as any).shape.id).toBe("GE");
+
+  const r = normalize({ type: "map", title: "Stellenabbau", unit: "Jobs", data: { Niedersachsen: 1200, Bayern: 900, Zwickau: 300, Atlantis: 5 }, places: { Zwickau: [50.72, 12.49], Bad: [200, 0] } });
+  if (!("chart" in r)) throw new Error(r.error);
+  expect(r.chart.type).toBe("map");
+  expect(r.chart.places).toEqual({ Zwickau: [50.72, 12.49] });
+  const m = mapLayout(geo, r.chart, 600, { fmt: v => String(v), tw: t => t.length * 7 });
+  expect(m.areas.map(a => [r.chart.labels[a.i], a.level])).toEqual([["Niedersachsen", 5], ["Bayern", 4]]);
+  expect(m.points.map(p => r.chart.labels[p.i])).toEqual(["Zwickau"]);
+  expect(m.missing).toEqual(["Atlantis"]);
+  expect(m.borders.length).toBeGreaterThan(10); // a map of Germany shows its states
+  for (const p of m.points) { expect(p.x).toBeGreaterThan(0); expect(p.x).toBeLessThan(600); expect(p.y).toBeGreaterThan(0); expect(p.y).toBeLessThan(m.h); }
+  expect(chartSvg(r.chart, "de")).toContain("Niedersachsen <tspan");
+
+  // where things are, without amounts
+  const only = normalize({ type: "map", title: "Werke", places: { Wolfsburg: [52.42, 10.79], Emden: [53.37, 7.21] } });
+  if (!("chart" in only)) throw new Error(only.error);
+  expect(only.chart.labels).toEqual(["Wolfsburg", "Emden"]);
+  expect(mapLayout(geo, only.chart, 400, { fmt: String, tw: t => t.length * 7 }).points.every(p => p.r === 4.5 && p.label)).toBe(true);
+  expect("error" in normalize({ type: "map", x: ["a"], series: { A: [1], B: [2] } })).toBe(true);
+});
