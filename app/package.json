@@ -12,6 +12,6 @@
     "e2e": "bun tools/e2e.ts"
   },
   "dependencies": {
-    "svelte": "5.59.2"
+    "svelte": "5.60.0"
   }
 }
