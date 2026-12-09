@@ -4,10 +4,11 @@
 import { AGENT_STORIES, db, now, setting } from "./db";
 import { askJSON, hasLLM, SMALL_MODEL } from "./llm";
 import { affinities, currentEditionId, editionPool, rules, scoreStories } from "./palate";
-import { palateNote } from "./lens";
+import { palateNote, readingLang } from "./lens";
 
 const EVERY = 30 * 60_000; // a new run when new stories came in, at most this often
 const MAX = 400; // stories per run; a busier day sends the palate's best 400
+const KNOWN_DAYS = 30, KNOWN_MAX = 200; // what the reader already knows: shown or read in the last 30 days, newest 200
 const lastRun = new Map<number, number>(), running = new Set<number>(), wide = new Set<number>();
 
 /** The palate changed in a way the reader asked for: judge again on the next tick. `week` judges the whole last week
@@ -22,12 +23,16 @@ export function judgePool(owner: number) {
     AND EXISTS (SELECT 1 FROM items i WHERE i.story_id = st.id) AND id NOT IN (${AGENT_STORIES})`).all(owner, now() - 7 * 86400_000) as ReturnType<typeof editionPool>;
 }
 
-const SYSTEM = (edition: number) => `You choose the news for one reader. You get what is known about the reader, then today's stories, one per line as "id | source | headline | gist".
+const SYSTEM = (edition: number, lang: "en" | "de") => `You choose the news for one reader. You get what is known about the reader, then today's stories, one per line as "id | source | headline | gist".
 Return the ids of the stories this reader will find worth their time, most interesting first. Leave out the ones they would not want to see.
 Order them like a good editor would for this reader: the first ${edition} make their edition, so they should not repeat the same news and should not all be about one subject.
 When the reader says what they read for, that decides: a story outside it is left out even when it touches a topic they like. Returning fewer stories than ${edition} is right on a day with fewer that fit.
-A story that retells news already in the reader's recent editions is left out, unless it reports something new about it.`;
-const SCHEMA = { type: "object", additionalProperties: false, required: ["ids"], properties: { ids: { type: "array", items: { type: "integer" } } } };
+When several of today's stories tell the same news or explain the same rule, keep only the one that says the most.
+The reader only wants news they do not have yet. "Already known" lists what they were shown or read in the last ${KNOWN_DAYS} days. Leave out a story whose news is already there, also when another outlet tells it again or explains the basics once more. Keep a story on a known subject only when it adds something the known stories do not say: a new date, scope, decision, number, or a company affected. The rule itself, its main deadline or who it applies to in general is not new once a known story said it. For each story you keep on a known subject, add an entry to "news": its id and what is new, as a short phrase in ${lang === "de" ? "German" : "English"} (for example "now also cameras, from February 2027"). Stories on subjects new to the reader get no entry.`;
+const SCHEMA = { type: "object", additionalProperties: false, required: ["ids"], properties: {
+  ids: { type: "array", items: { type: "integer" } },
+  news: { type: "array", items: { type: "object", additionalProperties: false, required: ["id", "what"], properties: { id: { type: "integer" }, what: { type: "string" } } } },
+} };
 
 const titles = (rows: { title: string; title_en: string | null }[]) => rows.map(r => `- ${r.title_en || r.title}`).join("\n") || "- none";
 
@@ -51,16 +56,27 @@ export function readerProfile(owner: number) {
     `Questions the reader had researched:\n${research}`,
     `Read lately:\n${titles(recent(["open", "read", "more", "pin", "rescue", "dwell"], 30))}`,
     `Waved off lately:\n${titles(recent(["less", "hide"], 15))}`,
-    `Already in the reader's recent editions:\n${titles(lastShown(owner))}`,
+    `Already known (shown or read in the last ${KNOWN_DAYS} days, newest first):\n${known(owner)}`,
   ].join("\n\n");
 }
 
-/** The headlines of the last four editions (two days), so a follow-up report of the same news is not shown again. */
-function lastShown(owner: number) {
-  return db.query(`SELECT DISTINCT st.title, st.title_en FROM edition_items ei JOIN stories st ON st.id = ei.story_id
-    WHERE ei.edition_id IN (SELECT id FROM editions WHERE owner_id = ? ORDER BY day DESC, CASE slot WHEN 'evening' THEN 1 ELSE 0 END DESC LIMIT 5)
-      AND ei.edition_id != ? LIMIT 60`).all(owner, currentEditionId(owner)) as { title: string; title_en: string | null }[];
+/** What the reader already has: every story an earlier edition showed or they opened in the last 30 days, headline and
+ *  gist, newest first. The judge leaves out what retells it and says what a kept story adds to it. */
+function known(owner: number) {
+  const since = now() - KNOWN_DAYS * 86400_000;
+  const rows = db.query(`SELECT st.title, st.title_en,
+      (SELECT coalesce(json_extract(i.tags, '$.summary_en'), i.summary) FROM items i WHERE i.story_id = st.id ORDER BY i.published_at LIMIT 1) AS gist
+    FROM stories st WHERE st.owner_id = ? AND st.id IN (
+      SELECT ei.story_id FROM edition_items ei JOIN editions e ON e.id = ei.edition_id WHERE e.owner_id = ? AND e.created_at > ? AND e.id != ?
+      UNION SELECT story_id FROM signals WHERE owner_id = ? AND at > ? AND story_id IS NOT NULL AND kind IN ('open', 'read', 'more', 'pin', 'dwell', 'lens'))
+    ORDER BY st.last_at DESC LIMIT ?`).all(owner, owner, since, currentEditionId(owner), owner, since, KNOWN_MAX) as { title: string; title_en: string | null; gist: string | null }[];
+  const flat = (v: string | null, n: number) => (v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+  return rows.map(r => `- ${flat(r.title_en || r.title, 140)}${r.gist ? ` | ${flat(r.gist, 110)}` : ""}`).join("\n") || "- nothing yet";
 }
+
+/** What Claude said a kept story adds to a subject the reader already knows, or null. */
+export const newsOf = (owner: number, story: number) =>
+  (db.query("SELECT news FROM judged WHERE owner_id = ? AND story_id = ? AND rank IS NOT NULL").get(owner, story) as { news: string | null } | null)?.news ?? null;
 
 /** One line per story, newest first (not in the palate's order, which Claude would copy): its id, sources, English
  *  headline and the gist of its first report. */
@@ -74,14 +90,19 @@ function storyLines(ids: number[]) {
 }
 
 /** Stores one run: the ids Claude returned, in its order, out of the stories it was given; the rest it left out. */
-export function saveJudgement(owner: number, given: number[], ids: unknown[]) {
+export function saveJudgement(owner: number, given: number[], ids: unknown[], news: unknown = []) {
   const pool = new Set(given), seen = new Set<number>();
   const kept = ids.map(Number).filter(id => Number.isInteger(id) && pool.has(id) && !seen.has(id) && !!seen.add(id));
   if (!kept.length) return 0; // an answer with no usable id says nothing; it must not leave every story out
   const rank = new Map(kept.map((id, i) => [id, i + 1])), at = now();
-  const up = db.query(`INSERT INTO judged (owner_id, story_id, rank, of, at) VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT(owner_id, story_id) DO UPDATE SET rank = excluded.rank, of = excluded.of, at = excluded.at`);
-  db.transaction(() => { for (const id of given) up.run(owner, id, rank.get(id) ?? null, kept.length, at); })();
+  // what a kept story adds to a subject the reader knows: one short phrase, only for a story Claude kept
+  const what = new Map((Array.isArray(news) ? news : []).flatMap((n: any) => {
+    const id = Number(n?.id), w = typeof n?.what === "string" ? n.what.replace(/\s+/g, " ").trim().slice(0, 160) : "";
+    return rank.has(id) && w ? [[id, w] as const] : [];
+  }));
+  const up = db.query(`INSERT INTO judged (owner_id, story_id, rank, of, at, news) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(owner_id, story_id) DO UPDATE SET rank = excluded.rank, of = excluded.of, at = excluded.at, news = excluded.news`);
+  db.transaction(() => { for (const id of given) up.run(owner, id, rank.get(id) ?? null, kept.length, at, what.get(id) ?? null); })();
   return kept.length;
 }
 
@@ -104,9 +125,9 @@ export async function judge(owner: number): Promise<boolean> {
       .sort((a, b) => b.score - a.score).slice(0, MAX).map(s => s.story_id);
     if (!pool.length) return false;
     const user = `<reader>\n${readerProfile(owner)}\n</reader>\n\n<stories>\n${storyLines(pool)}\n</stories>`;
-    const out = await askJSON<{ ids: unknown[] }>(SYSTEM(setting<number>(owner, "budget", 12)), user, SCHEMA, { model: SMALL_MODEL, background: true });
+    const out = await askJSON<{ ids: unknown[]; news?: unknown }>(SYSTEM(setting<number>(owner, "budget", 12), readingLang(owner)), user, SCHEMA, { model: SMALL_MODEL, background: true });
     if (!Array.isArray(out?.ids) || !out.ids.length) return false;
-    const n = saveJudgement(owner, pool, out.ids);
+    const n = saveJudgement(owner, pool, out.ids, out.news);
     console.log(`judge: Claude kept ${n} of ${pool.length} stories${week ? " of the last week" : ""}`);
     if (n > 0 && week) wide.delete(owner);
     return n > 0;

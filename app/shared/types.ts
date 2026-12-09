@@ -7,6 +7,8 @@ export type Reason = { label: string; v: number };
 export type StoryImage = { src: string; w: number; h: number; shape: "wide" | "square" | "tall"; credit: string | null; pending?: boolean };
 /** One story as a card on Today, the reading list and the reader's head. */
 export type Card = { id: number; title: string; title_orig: string; translated: boolean; lang: string; summary: string; sources: { name: string; kind: string; icon?: string | null }[]; authors: string[]; count: number; at: number; topics: string[]; places: string[]; meta: any; score: number; reasons: Reason[]; pinned: boolean; url: string; brief: string | null; image?: StoryImage | null; figures?: { src: string; w: number; h: number; caption: string }[]; chart?: Chart | null; emblem?: EmblemSpec | null;
+  /** what this story adds to a subject the reader already knows, as Claude judged it; leads the card and its brief */
+  news?: string | null;
   /** set on update cards: a followed story with reports you have not seen */
   update?: { count: number; reports: { title: string; source: string; kind: string; icon?: string | null }[]; text: string | null };
   /** research found nothing to read behind the headline (a login, paywall or empty page): shown as a slim card */

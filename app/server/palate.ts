@@ -143,6 +143,25 @@ function withJudgement(s: Scored, j: Judgement | undefined): Scored {
   return { ...s, score: v, reasons: [{ label: `Claude's pick: ${j.rank} of ${j.of}`, v }, ...s.reasons].slice(0, 6) };
 }
 
+/** Up to `n` stories Claude kept in the last week that no edition showed and you have not seen, opened or waved off:
+ *  its latest runs first, each in its order. They rank after the day's new stories (half their judged score). */
+function weekPicks(owner: number, edId: number, n: number, have: Set<number>): Scored[] {
+  if (n <= 0) return [];
+  const rows = db.query(`SELECT st.id, st.title, st.title_en, st.tags, st.last_at, st.item_count, st.lang FROM stories st
+    JOIN judged j ON j.owner_id = st.owner_id AND j.story_id = st.id AND j.rank IS NOT NULL
+    WHERE st.owner_id = ? AND st.last_at > ? AND EXISTS (SELECT 1 FROM items i WHERE i.story_id = st.id)
+      AND st.id NOT IN (SELECT ei.story_id FROM edition_items ei JOIN editions e ON e.id = ei.edition_id WHERE e.owner_id = ? AND e.id != ?)
+      AND st.id NOT IN (SELECT story_id FROM signals WHERE owner_id = ? AND story_id IS NOT NULL AND kind IN ('seen', 'open', 'read', 'hide', 'less', 'pin'))
+      AND st.id NOT IN (${AGENT_STORIES})
+    ORDER BY j.at DESC, j.rank LIMIT ?`).all(owner, now() - 7 * 86400_000, owner, edId, owner, n + have.size + 20) as StoryRow[];
+  const fresh = rows.filter(r => !have.has(r.id));
+  const judged = judgements(owner, fresh.map(r => r.id)) ?? new Map();
+  const order = new Map(fresh.map((r, i) => [r.id, i]));
+  return scoreStories(owner, fresh).filter(s => s.verdict !== "never")
+    .map(s => { const j = withJudgement(s, judged.get(s.story_id)); return { ...j, score: j.score / 2, reasons: [{ label: "Kept earlier this week, not shown yet", v: 0 }, ...j.reasons].slice(0, 6) }; })
+    .sort((a, b) => order.get(a.story_id)! - order.get(b.story_id)!).slice(0, n);
+}
+
 export function buildEdition(owner: number, { byScore = false }: { byScore?: boolean } = {}) {
   const { day, slot } = slotNow();
   const budget = setting<number>(owner, "budget", 12), threshold = setting<number>(owner, "threshold", 0.55);
@@ -173,6 +192,10 @@ export function buildEdition(owner: number, { byScore = false }: { byScore?: boo
     if (chosen.length >= budget) { cut.push({ s, reason: "Edition full" }); continue; }
     take(s);
   }
+  // a thin day: Claude kept fewer new stories than the edition holds, so it fills up with what Claude kept earlier this
+  // week and you have not seen yet, after the new ones. Without this the best of the week only waits in the feed, and
+  // the morning briefing, which is written from the edition, never carries it.
+  if (judged && chosen.length < budget) for (const s of weekPicks(owner, ed.id, budget - chosen.length, new Set(chosen.map(c => c.story_id)))) take(s);
   // one local story per edition when one clears the threshold
   const isLocal = (s: Scored) => s.reasons.some(r => r.label.startsWith("Place:") && r.v > 0);
   if (!judged && !chosen.some(isLocal)) {

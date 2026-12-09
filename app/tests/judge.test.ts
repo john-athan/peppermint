@@ -56,7 +56,7 @@ test("the feed after the edition leaves out what Claude left out and still offer
   expect(feedPage(O, shown).scored.map(s => s.story_id)).toEqual([ids.late]);
 });
 
-test("Claude reads what the account reads for and what its recent editions already carried", async () => {
+test("Claude reads what the account reads for and what it already knows from the last 30 days", async () => {
   const { readerProfile } = await import("../server/judge");
   const { setSetting } = await import("../server/db");
   setSetting(O, "brief", "Product compliance news for a startup: REACH, PPWR, competitors.");
@@ -66,7 +66,7 @@ test("Claude reads what the account reads for and what its recent editions alrea
   db.query("INSERT INTO edition_items (edition_id, story_id, rank, score, reasons, added_at) VALUES (?, ?, 0, 1, '[]', ?)").run(old, ids["Hospital gets new chief executives"], t);
   const p = readerProfile(O);
   expect(p).toContain("What the reader reads for: Product compliance news for a startup");
-  expect(p).toMatch(/Already in the reader's recent editions:\n(- .*\n)*- Hospital gets new chief executives/);
+  expect(p).toMatch(/Already known \(shown or read in the last 30 days, newest first\):\n(- .*\n)*- Hospital gets new chief executives/);
 });
 
 test("after a brief change the next run judges the whole week, not only this slot", async () => {
@@ -76,4 +76,16 @@ test("after a brief change the next run judges the whole week, not only this slo
   expect(judgePool(O).map(s => s.id)).not.toContain(old);
   rejudge(O, { week: true });
   expect(judgePool(O).map(s => s.id)).toContain(old);
+});
+
+test("what a kept story adds to a known subject is stored with it, never for a story left out", async () => {
+  const { newsOf } = await import("../server/judge");
+  mk("Battery rule now covers cameras", "Law", 3); mk("Battery rule explained again", "Law", 3);
+  const a = ids["Battery rule now covers cameras"], b = ids["Battery rule explained again"];
+  saveJudgement(O, [a, b], [a], [{ id: a, what: "  now also cameras,\n from February 2027 " }, { id: b, what: "nothing" }, { id: 999, what: "x" }]);
+  expect(newsOf(O, a)).toBe("now also cameras, from February 2027");
+  expect(newsOf(O, b)).toBeNull();
+  // a later run without news for it clears it: the line always says what the latest judgement found
+  saveJudgement(O, [a], [a]);
+  expect(newsOf(O, a)).toBeNull();
 });

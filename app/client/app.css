@@ -1064,6 +1064,8 @@ span.opt { cursor: default; }
 /* following: the update card's tag and new reports, the reader's "new since you last looked", the list's Following */
 .upd-tag { display: inline-flex; align-items: center; gap: 6px; font: 750 12px var(--font-body); color: var(--mint); background: var(--mint-soft); padding: 3px 10px 3px 7px; border-radius: 99px; margin-bottom: 6px; }
 .upd-tag svg { width: 14px; height: 14px; }
+.news-line { margin: 0 0 4px; font: 600 13px/1.35 var(--font-body); color: var(--mint); }
+.news-line b { font-weight: 800; margin-right: 4px; }
 .upd-reports { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 5px; font-size: 13px; color: var(--muted); }
 .upd-reports li { display: flex; gap: 7px; align-items: center; min-width: 0; }
 .upd-reports li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

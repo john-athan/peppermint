@@ -235,6 +235,9 @@ const MIGRATIONS: string[] = [
   `CREATE TABLE shares (code TEXT PRIMARY KEY, owner_id INTEGER NOT NULL REFERENCES users(id), story_id INTEGER NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
      lang TEXT NOT NULL, level INTEGER NOT NULL, views INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL) STRICT;
    CREATE UNIQUE INDEX shares_story ON shares(owner_id, story_id);`,
+  // 23: what a kept story adds to a subject the reader already knows (server/judge.ts), shown on its card, leading
+  // its brief and its part of the briefing; NULL for a story on a subject that is new to the reader
+  `ALTER TABLE judged ADD COLUMN news TEXT;`,
 ];
 
 db.exec("CREATE TABLE IF NOT EXISTS schema_version (v INTEGER NOT NULL)");

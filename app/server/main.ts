@@ -26,7 +26,7 @@ import { episodeStream } from "./listen";
 import { discussionFor, warmDiscussions } from "./discussion";
 import { DIG_KINDS, digStream, type DigKind } from "./dig";
 import * as agent from "./agent";
-import { judge, judgeDue, rejudge } from "./judge";
+import { judge, judgeDue, newsOf, rejudge } from "./judge";
 import { MARK, searchStories } from "./search";
 import { weatherCode } from "./weather";
 import { caseRoutes, caseTick } from "./case-routes";
@@ -103,6 +103,7 @@ function cardFor(row: any): Card {
     unreadable: unreadable(items.map(i => i.meta)),
     ...(() => { const s = standIn(row.id); return s ? { stand_in: s } : {}; })(),
     ...(row.slot ? { slot: row.slot } : {}),
+    news: newsOf(row.owner_id, row.id),
   };
 }
 

@@ -33,7 +33,7 @@ Format, a small markdown subset:
 \`\`\`kpis
 [{"value": "9.8", "unit": "/ 10", "label": "severity of the flaw", "n": 1}, {"value": "4.2", "unit": "bn €", "label": "fine against the company", "n": 3}]
 \`\`\`
-- Then one section per story worth their time, most important first, at most 7, skip weak ones: a line "## Headline {n}": the headline, then the story's number from the material in curly braces, braces included (for story 3: "## Strike stops the S-Bahn {3}"), then two to four sentences: what happened and why it matters to this reader. Stories marked FOLLOWED: say what changed.
+- Then one section per story worth their time, most important first, at most 7, skip weak ones: a line "## Headline {n}": the headline, then the story's number from the material in curly braces, braces included (for story 3: "## Strike stops the S-Bahn {3}"), then two to four sentences: what happened and why it matters to this reader. Stories marked FOLLOWED: say what changed. Stories marked KNOWN SUBJECT: the reader knows the basics, so say only what is new.
 - Last line: "${lang === "de" ? "Im Blick:" : "Watch:"}" and one thing to keep an eye on today, only if the material gives one.
 ${CHART_RULE}
 For the briefing these limits replace the ones above: a story section gets one chart, right after its sentences, whenever its material has numbers that truly compare; aim for a chart in most sections, but a story without such numbers goes without one. Two values are enough when they are the same quantity measured twice (before and after, this year against last, the subject against a rival or an average). Never chart: values in different units or of different things ("3 providers" next to "125 endpoints"), the days between two dates, a count of articles or posts about the story, or anything you had to compute or estimate rather than read in the material.
@@ -45,7 +45,7 @@ export async function compose(owner: number, cards: Card[]): Promise<Briefing | 
   const picked = cards.slice(0, MAX_STORIES);
   const material = picked.map((c, i) => {
     const m = storyMaterial(c.id);
-    return `[${i + 1}]${c.update ? " FOLLOWED, new reports since last read" : ""} ${c.title}\nSources: ${c.sources.map(s => s.name).join(", ")}\n${c.brief || c.summary || ""}\n${m ? `${m.atoms}\n${m.text.slice(0, 1500)}` : ""}`;
+    return `[${i + 1}]${c.update ? " FOLLOWED, new reports since last read" : ""}${!c.update && c.news ? ` KNOWN SUBJECT, new: ${c.news}` : ""} ${c.title}\nSources: ${c.sources.map(s => s.name).join(", ")}\n${c.brief || c.summary || ""}\n${m ? `${m.atoms}\n${m.text.slice(0, 1500)}` : ""}`;
   }).join("\n\n---\n\n");
   let text = "";
   for await (const t of streamText(SYSTEM(readingStyle(owner), readingLang(owner), palateNote(owner)), material, { effort: "low", maxTokens: 6000 })) text += t;

@@ -196,6 +196,7 @@
     <div class:card-row={!big && ((shape === "square" && !chart) || !!emblem)} class:card-text={big}>
       <div>
         {#if upd}<span class="upd-tag">{@html I.follow}Following · {upd.count} new {upd.count === 1 ? "report" : "reports"}</span>{/if}
+        {#if card.news && !upd}<p class="news-line"><b>New</b> {card.news}</p>{/if}
         <h2><a href="/story/{card.id}">{card.title}</a></h2>
         <div class="body" aria-live="polite">
           {#if slim}<p class="hint">Only the headline could be read.{#if card.url}{" "}<a class="ext" href={card.url} target="_blank" rel="noopener noreferrer">Open the original</a>{/if}</p>

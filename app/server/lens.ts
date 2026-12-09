@@ -7,6 +7,7 @@ import { affinities } from "./palate";
 import { storyFigures, storyImage, videoMaterial } from "./images";
 import { mailPicture } from "./media";
 import { updateMaterial } from "./follow";
+import { newsOf } from "./judge";
 import { discussionFor, discussionMaterial } from "./discussion";
 import { briefWorthy, itemGrade, markUnreadable, needsResearch, readableGrade, research, researchMany, shortStory, storyUnreadable } from "./material";
 
@@ -128,7 +129,9 @@ export function lensStream(owner: number, storyId: number, req: LensReq, lastEve
         if (f.length) m.extra = `Figures of the article (attached as pictures, in this order):${f.map((x, i) => `\n[${i + 1}] ${x.caption || "(no caption)"}`).join("")}`;
       }
       let empty = false;
-      yield* thinGuard(streamLens(req, m, `${palateNote(owner)} How the reader likes to read: ${readingStyle(owner)}`, images), () => { empty = true; markUnreadable(storyId); });
+      const news = newsOf(owner, storyId);
+      const known = news ? ` The reader already knows the basics of this subject; do not explain them again. Lead with what is new: ${news}.` : "";
+      yield* thinGuard(streamLens(req, m, `${palateNote(owner)} How the reader likes to read: ${readingStyle(owner)}${known}`, images), () => { empty = true; markUnreadable(storyId); });
       if (empty) yield { end: { material: "none" } };
     },
     save: (text, model) => db.query("INSERT OR REPLACE INTO lens_cache (story_id, lens, lang, level, text, done, model, created_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)").run(storyId, req.lens, req.lang, req.level, text, model, now()),
