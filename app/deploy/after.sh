@@ -5,6 +5,8 @@
 #   peppermint-invite <name> [--admin]    a new reader and the link for their first passkey
 #   peppermint-reset-passkeys [name]      a one-hour link that replaces that reader's passkeys (a lost phone)
 #   peppermint-members                    who is here, their role, and open links
+#   peppermint-api <account> <METHOD> <path> [json]   any /api/ route as that reader, through the admin socket
+#                                         (server/main.ts); `peppermint-api - GET /accounts` lists the accounts
 set -euo pipefail
 for cmd in invite reset-passkeys members; do
   cat > "/usr/local/bin/peppermint-$cmd" <<WRAP
@@ -17,3 +19,11 @@ exec systemd-run --quiet --pipe --wait --collect -p DynamicUser=yes -p User=pepp
 WRAP
   chmod 755 "/usr/local/bin/peppermint-$cmd"
 done
+cat > /usr/local/bin/peppermint-api <<'WRAP'
+#!/usr/bin/env bash
+[ $EUID -eq 0 ] || { echo "run as root" >&2; exit 1; }
+[ $# -ge 3 ] || { echo "usage: peppermint-api <account> <METHOD> <path> [json]" >&2; exit 2; }
+exec curl -sS --unix-socket /var/lib/peppermint/admin.sock -X "$2" -H "x-peppermint-owner: $1" \
+  -H "content-type: application/json" ${4:+--data "$4"} "http://admin$3"
+WRAP
+chmod 755 /usr/local/bin/peppermint-api

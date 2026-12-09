@@ -35,7 +35,7 @@ import { serveShared, newShareCode, servePublic } from "./public";
 import { atomsFor, chartFromDraft, createDraft, FORMS, getDraft, listDrafts, previewStream, saveDraft, suggestStream } from "./studio";
 import { cleanFilter, parseFilter } from "./filter";
 import { addTopic, ownTopics, removeTopic, TopicError, topicsFor } from "./topics";
-import { readFileSync, existsSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, unlinkSync } from "node:fs";
 import { join, dirname } from "node:path";
 
 const PORT = Number(process.env.PORT ?? 4317);
@@ -836,6 +836,21 @@ if (import.meta.main && process.argv.length > 2) {
 }
 
 /* ---------- server ---------- */
+/** Finds the route for a request and runs it as the owner `ownerFor` gives for that route. */
+async function dispatch(req: Request, url: URL, ownerFor: (r: (typeof routes)[number]) => number | null): Promise<Response> {
+  for (const r of routes) {
+    if (r.method !== req.method) continue;
+    const m = r.re.exec(url.pathname); if (!m) continue;
+    const owner = ownerFor(r);
+    if (!r.open && !owner) return err(401, "Sign in to continue.");
+    // a stray % in the path is a bad request, not a crash
+    const params: Record<string, string> = {};
+    try { r.keys.forEach((k, i) => params[k] = decodeURIComponent(m[i + 1])); } catch { return err(400, "Bad link."); }
+    try { return await r.h({ req, url, owner, params }); } catch (e) { console.error(e); return err(500, "Something broke on the server. It is logged."); }
+  }
+  return err(404, "No such endpoint.");
+}
+
 const server = Bun.serve({
   port: PORT, hostname: process.env.HOST ?? "0.0.0.0", idleTimeout: 120,
   // The largest legitimate body is a new case: up to 4 photos, each capped at 4 MB in case-routes.ts, plus a note and
@@ -852,18 +867,8 @@ const server = Bun.serve({
       if (req.method !== "GET" && req.method !== "HEAD" && !auth.accounts.sameOrigin(req)) return err(403, "Cross-site request refused.");
       const who = await auth.accounts.principal(req);
       const reader = who?.kind === "browser" ? who.owner : null;
-      for (const r of routes) {
-        if (r.method !== req.method) continue;
-        const m = r.re.exec(url.pathname); if (!m) continue;
-        // a paired phone reaches only the routes that name its scope (docs/android.md)
-        const owner = reader ?? (r.scope && who?.kind === "device" && auth.accounts.can(who, r.scope) ? who.owner : null);
-        if (!r.open && !owner) return err(401, "Sign in to continue.");
-        // a stray % in the path is a bad request, not a crash
-        const params: Record<string, string> = {};
-        try { r.keys.forEach((k, i) => params[k] = decodeURIComponent(m[i + 1])); } catch { return err(400, "Bad link."); }
-        try { return await r.h({ req, url, owner, params }); } catch (e) { console.error(e); return err(500, "Something broke on the server. It is logged."); }
-      }
-      return err(404, "No such endpoint.");
+      // a paired phone reaches only the routes that name its scope (docs/android.md)
+      return dispatch(req, url, r => reader ?? (r.scope && who?.kind === "device" && auth.accounts.can(who, r.scope) ? who.owner : null));
     }
     // the natural voice's files (model, runtime, bundle), for signed-in devices only
     if (url.pathname.startsWith("/voice/") && req.method === "GET") {
@@ -897,6 +902,34 @@ const server = Bun.serve({
   },
 });
 
+/* ---------- admin socket: the same API for whoever may open this file ---------- */
+// Claude (and any tool on the box) works on an account the way its reader does, without a passkey: through a Unix
+// socket that only root and peppermint's own user can open (0600 in the state directory). Nothing on the network
+// reaches it; ssh to the box is the key. The header x-peppermint-owner names the account by id or name.
+// docs/backend.md "Admin socket".
+const ADMIN_SOCKET = process.env.PEPPERMINT_ADMIN_SOCKET;
+export function ownerByName(v: string | null): number | null {
+  if (!v) return null;
+  const row = (/^\d+$/.test(v) ? db.query("SELECT id FROM users WHERE id = ?").get(Number(v)) : db.query("SELECT id FROM users WHERE lower(name) = lower(?)").get(v)) as { id: number } | null;
+  return row?.id ?? null;
+}
+const admin = ADMIN_SOCKET ? (() => {
+  try { unlinkSync(ADMIN_SOCKET); } catch {}
+  const srv = Bun.serve({
+    unix: ADMIN_SOCKET, maxRequestBodySize: 1_000_000,
+    async fetch(req) {
+      const url = new URL(req.url);
+      if (url.pathname === "/accounts") return J({ accounts: db.query("SELECT id, name FROM users ORDER BY id").all() });
+      if (!url.pathname.startsWith("/api/")) return err(404, "Only /api/ and /accounts here.");
+      const owner = ownerByName(req.headers.get("x-peppermint-owner"));
+      if (!owner) return err(400, "Name the account in x-peppermint-owner (id or name); GET /accounts lists them.");
+      return dispatch(req, url, () => owner);
+    },
+  });
+  chmodSync(ADMIN_SOCKET, 0o600);
+  return srv;
+})() : null;
+
 /* ---------- scheduler: pull due sources every minute, build the edition per slot ---------- */
 let ticking = false;
 async function tick() {
@@ -929,4 +962,4 @@ if (process.env.PEPPERMINT_NO_SCHEDULER !== "1") { setTimeout(tick, 2000); setIn
 
 console.log(`peppermint on ${ORIGIN} (listening on :${server.port})${hasLLM() ? "" : " · no Claude (no ANTHROPIC_API_KEY, no claude CLI): local tagging, lenses off"}`);
 if (!auth.accounts.hasPasskey()) console.log(`first run: create your passkey at ${ORIGIN}/setup#${auth.SETUP_TOKEN}`);
-export { server, routes };
+export { server, routes, admin };

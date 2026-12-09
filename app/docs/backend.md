@@ -332,10 +332,12 @@ JSON over `/api/*`, SSE where marked. Cookie session (`__Host-peppermint`, Secur
 | `PEPPERMINT_SMTP`, `PEPPERMINT_SMTP_USER`, `PEPPERMINT_SMTP_PASSWORD`, `PEPPERMINT_SMTP_TLS_NAME` | `127.0.0.1:25`, unset, unset, the host | where the briefing is sent; 465 means TLS, a user means AUTH PLAIN (on the mail server's own machine: `127.0.0.1:465` with a login, so the server signs it with DKIM) |
 | `PEPPERMINT_JMAP_URL`, `PEPPERMINT_JMAP_USER`, `PEPPERMINT_JMAP_PASSWORD`, `PEPPERMINT_REPLY_ADDRESS` | unset | peppermint's mailbox over JMAP: replies to investigations (`+case-…`) and newsletter sources (`+nl-…`); for example `https://mail.example.org/.well-known/jmap` |
 | `PEPPERMINT_BACKUPS`, `PEPPERMINT_DIST` | beside the database, found | backup folder, built assets |
+| `PEPPERMINT_ADMIN_SOCKET` | unset | Unix socket for the admin API (below); on the server `/var/lib/peppermint/admin.sock` |
 
 - **Where it runs:** a small Linux server as `peppermint.service`: dynamic user, state in `/var/lib/peppermint`, 450 MB memory cap, low CPU and IO weight, localhost only. nginx on 443 switches by SNI and terminates `peppermint.kaleve.dev` itself (Let's Encrypt), letting only Cloudflare's addresses in, with buffering off for SSE. No login gate sits in front; the app's passkeys decide (`docs/accounts.md`), and `tests/open-surface.test.ts` holds the open surface. The app is listed on tools.kaleve.dev.
 - **Deploy:** `deploy/deploy.sh` builds a Linux binary (`bun build --compile --target=bun-linux-x64`), copies it with the assets, keeps the previous build as `.prev`, restarts and checks `/healthz`.
 - **Secrets:** `/etc/peppermint.env` (root, 0600): the setup token, the SMTP login for the briefing, and an API key or Claude Code token when Claude should run on the server.
+- **Admin socket:** the same `/api/` routes as the app, on a Unix socket only root and peppermint's user can open (0600). The header `x-peppermint-owner` names the account by id or name; `GET /accounts` lists them. Nothing on the network reaches it, so ssh to the box is the key. This is how Claude tunes an account's sources, filters, topics and rules: `ssh kaleve-home peppermint-api pareo POST /api/rules '{"action":"mute","kind":"topic","value":"Climate"}'`. A future MCP server wraps the same command. `tests/admin-socket.test.ts` holds it.
 - **Backups:** the scheduler writes a `VACUUM INTO` snapshot once a day and keeps the last 7; the database is the only state.
 
 ## 9. Guidelines

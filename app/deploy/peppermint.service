@@ -22,6 +22,8 @@ Environment=PEPPERMINT_ORIGIN=https://peppermint.kaleve.dev
 Environment=PEPPERMINT_DB=/var/lib/peppermint/peppermint.db
 Environment=PEPPERMINT_DIST=/usr/local/lib/peppermint/dist
 Environment=HOME=/var/lib/peppermint
+# the same API for root on the box, without a passkey (server/main.ts "admin socket", peppermint-api)
+Environment=PEPPERMINT_ADMIN_SOCKET=/var/lib/peppermint/admin.sock
 # Claude through the owner's subscription: Claude Code in /usr/local/bin with CLAUDE_CODE_OAUTH_TOKEN from
 # /etc/peppermint.env. One process per lane, since every `claude -p` needs a few hundred MB on this small server.
 Environment=PEPPERMINT_CLI_NEEDS_TOKEN=1 PEPPERMINT_CLI_CONCURRENCY=1 PEPPERMINT_CLI_TAG_CONCURRENCY=1
