@@ -12,7 +12,7 @@
   import ProposalCard from "../components/ProposalCard.svelte";
   import { agent, watchAgent, openProposals, submit } from "../lib/agent.svelte";
 
-  type P = { topics: { name: string; n: number; weight: number }[]; own: string[]; others: { kind: string; name: string; weight: number }[]; rules: { id: number; action: string; kind: string; value: string }[]; count: number; signals: { kind: string; value: number; at: number; title: string | null }[]; settings: { budget: number; threshold: number; lang: "en" | "de"; style: string; images: boolean; briefing: boolean; briefing_email: string }; briefing: { day: string; error: string | null } | null };
+  type P = { topics: { name: string; n: number; weight: number }[]; own: string[]; others: { kind: string; name: string; weight: number }[]; rules: { id: number; action: string; kind: string; value: string }[]; count: number; signals: { kind: string; value: number; at: number; title: string | null }[]; settings: { budget: number; threshold: number; lang: "en" | "de"; style: string; brief: string; images: boolean; briefing: boolean; briefing_email: string }; briefing: { day: string; error: string | null } | null };
   let p = $state<P | null>(null), sel = $state(0), ruleOpen = $state(false), newTopic = $state(""), adding = $state(false);
   let ra = $state("never"), rk = $state("topic"), rv = $state(""), vals = $state<string[]>([]);
   let duel = $state<{ id: number; title: string; topic: string; source: string }[] | null>(null), won = $state<number | null>(null), duels = $state(0);
@@ -106,6 +106,12 @@
     clearTimeout(styleT);
     styleT = setTimeout(async () => { await api("/api/settings", { method: "PUT", json: { [key]: v } }); app.edition = (await api("/api/edition")).edition; toast(app.llm ? "Briefs are being written again in the new style." : "Saved. Briefs need Claude on the server."); }, key === "style" ? 900 : 0);
   }
+  let briefT: any;
+  function saveBrief(v: string) {
+    if (!p) return; p.settings.brief = v;
+    clearTimeout(briefT);
+    briefT = setTimeout(async () => { await api("/api/settings", { method: "PUT", json: { brief: v } }); toast(app.llm ? "Saved. Claude picks again with it in a minute." : "Saved. Picking by it needs Claude on the server."); }, 1200);
+  }
   // the morning briefing: written each morning, and mailed when an address is saved
   let mail = $state(""), mailSaved = $state(""), sending = $state(false);
   $effect(() => { if (p) mail = mailSaved = p.settings.briefing_email; });
@@ -142,6 +148,12 @@
   {/if}
   {#if p}
     <div class="palate-feed">
+      <section class="pal-sec">
+        <div class="group-label">What you read for</div>
+        <div class="knobs">
+          <label>Claude picks your stories by this first. Only you and Claude see it.<textarea rows="4" maxlength="2000" placeholder="I follow Munich's local politics and how software is built. Skip celebrities and sport." value={p.settings.brief} oninput={(e) => saveBrief(e.currentTarget.value)}></textarea></label>
+        </div>
+      </section>
       <section class="pal-sec">
         <div class="group-label">Topics</div>
         {#if p.topics.length}

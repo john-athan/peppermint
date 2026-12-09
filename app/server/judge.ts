@@ -15,7 +15,9 @@ export const rejudge = (owner: number) => { lastRun.delete(owner); };
 
 const SYSTEM = (edition: number) => `You choose the news for one reader. You get what is known about the reader, then today's stories, one per line as "id | source | headline | gist".
 Return the ids of the stories this reader will find worth their time, most interesting first. Leave out the ones they would not want to see.
-Order them like a good editor would for this reader: the first ${edition} make their edition, so they should not repeat the same news and should not all be about one subject.`;
+Order them like a good editor would for this reader: the first ${edition} make their edition, so they should not repeat the same news and should not all be about one subject.
+When the reader says what they read for, that decides: a story outside it is left out even when it touches a topic they like. Returning fewer stories than ${edition} is right on a day with fewer that fit.
+A story that retells news already in the reader's recent editions is left out, unless it reports something new about it.`;
 const SCHEMA = { type: "object", additionalProperties: false, required: ["ids"], properties: { ids: { type: "array", items: { type: "integer" } } } };
 
 const titles = (rows: { title: string; title_en: string | null }[]) => rows.map(r => `- ${r.title_en || r.title}`).join("\n") || "- none";
@@ -40,7 +42,15 @@ export function readerProfile(owner: number) {
     `Questions the reader had researched:\n${research}`,
     `Read lately:\n${titles(recent(["open", "read", "more", "pin", "rescue", "dwell"], 30))}`,
     `Waved off lately:\n${titles(recent(["less", "hide"], 15))}`,
+    `Already in the reader's recent editions:\n${titles(lastShown(owner))}`,
   ].join("\n\n");
+}
+
+/** The headlines of the last four editions (two days), so a follow-up report of the same news is not shown again. */
+function lastShown(owner: number) {
+  return db.query(`SELECT DISTINCT st.title, st.title_en FROM edition_items ei JOIN stories st ON st.id = ei.story_id
+    WHERE ei.edition_id IN (SELECT id FROM editions WHERE owner_id = ? ORDER BY day DESC, CASE slot WHEN 'evening' THEN 1 ELSE 0 END DESC LIMIT 5)
+      AND ei.edition_id != ? LIMIT 60`).all(owner, currentEditionId(owner)) as { title: string; title_en: string | null }[];
 }
 
 /** One line per story, newest first (not in the palate's order, which Claude would copy): its id, sources, English

@@ -42,8 +42,13 @@ export function palateNote(owner: number) {
   const likes = a.filter(x => x.weight > 0.5).slice(0, 8).map(x => x.name);
   const places = a.filter(x => x.kind === "place" && x.weight > 0.5).slice(0, 4).map(x => x.name);
   const about = setting<{ bio?: string }>(owner, "profile", {}).bio?.trim();
-  return `Likes: ${likes.join(", ") || "not known yet"}. Places that matter: ${places.join(", ") || "not known yet"}.${about ? ` About the reader: ${about}` : ""}`;
+  const brief = readerBrief(owner);
+  return `Likes: ${likes.join(", ") || "not known yet"}. Places that matter: ${places.join(", ") || "not known yet"}.${about ? ` About the reader: ${about}` : ""}${brief ? `\nWhat the reader reads for: ${brief}` : ""}`;
 }
+/** What this account reads for, in the reader's words: private (unlike the profile's bio, which the public page shows),
+ *  and the first thing Claude weighs when it judges, briefs and writes the briefing. */
+export const BRIEF_MAX = 2000;
+export const readerBrief = (owner: number) => setting<string>(owner, "brief", "").trim();
 
 export const DEFAULT_STYLE = "Direct and concrete, plain words, no filler, the numbers that matter.";
 export const readingStyle = (owner: number) => setting<string>(owner, "style", DEFAULT_STYLE);

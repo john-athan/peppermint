@@ -55,3 +55,16 @@ test("the feed after the edition leaves out what Claude left out and still offer
   const shown = new Set([ids.e, ids.d, ids.c, ids.b]);
   expect(feedPage(O, shown).scored.map(s => s.story_id)).toEqual([ids.late]);
 });
+
+test("Claude reads what the account reads for and what its recent editions already carried", async () => {
+  const { readerProfile } = await import("../server/judge");
+  const { setSetting } = await import("../server/db");
+  setSetting(O, "brief", "Product compliance news for a startup: REACH, PPWR, competitors.");
+  const t = now() - 2 * 86400_000;
+  const old = (db.query("INSERT INTO editions (owner_id, slot, day, created_at, updated_at) VALUES (?, 'morning', '2000-01-01', ?, ?) RETURNING id").get(O, t, t) as any).id;
+  mk("Hospital gets new chief executives", "Health", 40);
+  db.query("INSERT INTO edition_items (edition_id, story_id, rank, score, reasons, added_at) VALUES (?, ?, 0, 1, '[]', ?)").run(old, ids["Hospital gets new chief executives"], t);
+  const p = readerProfile(O);
+  expect(p).toContain("What the reader reads for: Product compliance news for a startup");
+  expect(p).toMatch(/Already in the reader's recent editions:\n(- .*\n)*- Hospital gets new chief executives/);
+});
