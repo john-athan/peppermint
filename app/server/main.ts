@@ -633,7 +633,7 @@ route("PUT", "/api/settings", async ({ req, owner }) => {
   if ("lang" in b && (b.lang === "en" || b.lang === "de")) setSetting(owner!, "lang", b.lang);
   if ("style" in b) setSetting(owner!, "style", String(b.style ?? "").trim().slice(0, 300) || DEFAULT_STYLE);
   // what the account reads for decides Claude's judgement: a changed brief is judged again on the next tick
-  if ("brief" in b) { setSetting(owner!, "brief", String(b.brief ?? "").trim().slice(0, BRIEF_MAX)); rejudge(owner!); }
+  if ("brief" in b) { setSetting(owner!, "brief", String(b.brief ?? "").trim().slice(0, BRIEF_MAX)); rejudge(owner!, { week: true }); }
   if (restyle) {
     db.query("DELETE FROM lens_cache WHERE lens IN ('brief', 'digest') AND story_id IN (SELECT id FROM stories WHERE owner_id = ?)").run(owner);
     const ed = db.query("SELECT id FROM editions WHERE owner_id = ? ORDER BY day DESC, CASE slot WHEN 'evening' THEN 1 ELSE 0 END DESC LIMIT 1").get(owner) as any;

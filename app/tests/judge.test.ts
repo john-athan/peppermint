@@ -68,3 +68,12 @@ test("Claude reads what the account reads for and what its recent editions alrea
   expect(p).toContain("What the reader reads for: Product compliance news for a startup");
   expect(p).toMatch(/Already in the reader's recent editions:\n(- .*\n)*- Hospital gets new chief executives/);
 });
+
+test("after a brief change the next run judges the whole week, not only this slot", async () => {
+  const { judgePool, rejudge } = await import("../server/judge");
+  mk("Older story from five days ago", "AI", 5 * 24);
+  const old = ids["Older story from five days ago"];
+  expect(judgePool(O).map(s => s.id)).not.toContain(old);
+  rejudge(O, { week: true });
+  expect(judgePool(O).map(s => s.id)).toContain(old);
+});

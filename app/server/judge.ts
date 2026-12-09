@@ -1,17 +1,26 @@
 // Claude judges the day's stories: Haiku reads who the reader is and one line per candidate, and answers with the ids
 // it would show, most interesting first. That order makes the edition and the feed after it (palate.ts); no topic caps
 // or thresholds sit on top of it. Hard rules (never, always) and stories you already touched still hold.
-import { db, now, setting } from "./db";
+import { AGENT_STORIES, db, now, setting } from "./db";
 import { askJSON, hasLLM, SMALL_MODEL } from "./llm";
 import { affinities, currentEditionId, editionPool, rules, scoreStories } from "./palate";
 import { palateNote } from "./lens";
 
 const EVERY = 30 * 60_000; // a new run when new stories came in, at most this often
 const MAX = 400; // stories per run; a busier day sends the palate's best 400
-const lastRun = new Map<number, number>(), running = new Set<number>();
+const lastRun = new Map<number, number>(), running = new Set<number>(), wide = new Set<number>();
 
-/** The palate changed in a way the reader asked for: judge again on the next tick. */
-export const rejudge = (owner: number) => { lastRun.delete(owner); };
+/** The palate changed in a way the reader asked for: judge again on the next tick. `week` judges the whole last week
+ *  instead of this slot, for a change that redefines what the account is for (its brief): otherwise the feed after
+ *  the edition would keep showing what earlier runs kept under the old brief. */
+export const rejudge = (owner: number, { week = false } = {}) => { lastRun.delete(owner); if (week) wide.add(owner); };
+
+/** The candidates of the next run: this slot's pool, or after a brief change every story of the last week. */
+export function judgePool(owner: number) {
+  if (!wide.has(owner)) return editionPool(owner, currentEditionId(owner));
+  return db.query(`SELECT id, title, title_en, tags, last_at, item_count, lang FROM stories st WHERE owner_id = ? AND last_at > ?
+    AND EXISTS (SELECT 1 FROM items i WHERE i.story_id = st.id) AND id NOT IN (${AGENT_STORIES})`).all(owner, now() - 7 * 86400_000) as ReturnType<typeof editionPool>;
+}
 
 const SYSTEM = (edition: number) => `You choose the news for one reader. You get what is known about the reader, then today's stories, one per line as "id | source | headline | gist".
 Return the ids of the stories this reader will find worth their time, most interesting first. Leave out the ones they would not want to see.
@@ -90,14 +99,16 @@ export function judgeDue(owner: number) {
 export async function judge(owner: number): Promise<boolean> {
   running.add(owner); lastRun.set(owner, now());
   try {
-    const pool = scoreStories(owner, editionPool(owner, currentEditionId(owner))).filter(s => s.verdict !== "never")
+    const week = wide.has(owner);
+    const pool = scoreStories(owner, judgePool(owner)).filter(s => s.verdict !== "never")
       .sort((a, b) => b.score - a.score).slice(0, MAX).map(s => s.story_id);
     if (!pool.length) return false;
     const user = `<reader>\n${readerProfile(owner)}\n</reader>\n\n<stories>\n${storyLines(pool)}\n</stories>`;
     const out = await askJSON<{ ids: unknown[] }>(SYSTEM(setting<number>(owner, "budget", 12)), user, SCHEMA, { model: SMALL_MODEL, background: true });
     if (!Array.isArray(out?.ids) || !out.ids.length) return false;
     const n = saveJudgement(owner, pool, out.ids);
-    console.log(`judge: Claude kept ${n} of ${pool.length} stories`);
+    console.log(`judge: Claude kept ${n} of ${pool.length} stories${week ? " of the last week" : ""}`);
+    if (n > 0 && week) wide.delete(owner);
     return n > 0;
   } catch (e) { console.error("judge", e); return false; } finally { running.delete(owner); }
 }

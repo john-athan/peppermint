@@ -151,7 +151,7 @@
       <section class="pal-sec">
         <div class="group-label">What you read for</div>
         <div class="knobs">
-          <label>Claude picks your stories by this first. Only you and Claude see it.<textarea rows="4" maxlength="2000" placeholder="I follow Munich's local politics and how software is built. Skip celebrities and sport." value={p.settings.brief} oninput={(e) => saveBrief(e.currentTarget.value)}></textarea></label>
+          <label>Claude picks your stories by this first. Only you and Claude see it.<textarea rows="7" maxlength="2000" placeholder="I follow Munich's local politics and how software is built. Skip celebrities and sport." value={p.settings.brief} oninput={(e) => saveBrief(e.currentTarget.value)}></textarea></label>
         </div>
       </section>
       <section class="pal-sec">
