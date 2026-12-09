@@ -9,8 +9,8 @@
   import { I } from "../lib/icons";
   import type { SearchHit } from "../../shared/types";
 
-  let { placeholder, chip = "", search = false, busy = false, onsubmit, oncapture }: {
-    placeholder: string; chip?: string; search?: boolean; busy?: boolean; onsubmit: (text: string) => Promise<unknown> | unknown;
+  let { placeholder, search = false, busy = false, onsubmit, oncapture }: {
+    placeholder: string; search?: boolean; busy?: boolean; onsubmit: (text: string) => Promise<unknown> | unknown;
     /** shows a camera button that starts an investigation */
     oncapture?: () => void;
   } = $props();
@@ -45,14 +45,13 @@
 </script>
 
 <div class="ask-wrap" bind:this={wrap} onfocusout={out}>
-  <div class="ask" class:long={placeholder.length > 26}>
+  <div class="ask">
     <span class="ask-spark">{@html I.spark}</span>
     <input type="text" bind:value={text} {placeholder} oninput={typed} onkeydown={key} enterkeyhint="send" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label={placeholder}
       role={search ? "combobox" : undefined} aria-expanded={search ? shown : undefined} aria-controls={search ? listId : undefined} aria-activedescendant={shown && sel >= 0 ? `${listId}-${sel}` : undefined} />
     {#if working || busy}<Loading inline text="The agent is working" />
     {:else if text.trim()}<button class="ask-send" type="button" aria-label="Send" onclick={send}>{@html I.up}</button>
     {:else if oncapture}<button class="ask-cam" type="button" aria-label="Investigate something you noticed" onclick={oncapture}>{@html I.camera}</button>{/if}
-    {#if chip}<span class="ask-chip">{chip}</span>{/if}
   </div>
   {#if shown}
     <div class="ask-list" id={listId} role="listbox" tabindex="-1" onpointerdown={(e) => e.preventDefault()}>

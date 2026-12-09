@@ -136,7 +136,7 @@
 
 <div class="page wide feed">
   <header class="appbar"><h1>Palate</h1><span class="sp"></span>{#if p}<span class="sse-badge">{p.count.toLocaleString("en")} signals</span>{/if}</header>
-  <div class="ask-top"><AskBar chip="your taste" placeholder="Tune, ask why, or find new things…" onsubmit={ask} /></div>
+  <div class="ask-top"><AskBar placeholder="Tune, ask why, or find new things…" onsubmit={ask} /></div>
   {#if why || proposals.length}
     <div class="ag-stack">
       {#if why}<AgentCard task={why} />{/if}

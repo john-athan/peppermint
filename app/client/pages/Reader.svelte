@@ -337,7 +337,7 @@
           </div>
         {/if}
         <Discussion {id} />
-        {#if app.llm}<div class="ask-dock"><AskBar placeholder="Ask about this story…" chip="this story" busy={asking?.busy ?? false} onsubmit={ask} /></div>{/if}
+        {#if app.llm}<div class="ask-dock"><AskBar placeholder="Ask about this story…" busy={asking?.busy ?? false} onsubmit={ask} /></div>{/if}
       </div>
       <aside class="aside">
         <div class="prov">

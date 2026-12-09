@@ -56,5 +56,5 @@
       {/each}
     </ul>
   {/if}
-  <div class="ask-dock"><AskBar placeholder="Research a topic…" chip="research" busy={asking} onsubmit={ask} /></div>
+  <div class="ask-dock"><AskBar placeholder="Research a topic…" busy={asking} onsubmit={ask} /></div>
 </div>

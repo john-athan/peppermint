@@ -135,5 +135,5 @@
       {/if}
     </div>
   {/if}
-  {#if task && task.status !== "error"}<div class="ask-dock"><AskBar placeholder="Steer this dossier…" chip="dossier" busy={running} onsubmit={steer} /></div>{/if}
+  {#if task && task.status !== "error"}<div class="ask-dock"><AskBar placeholder="Steer this dossier…" busy={running} onsubmit={steer} /></div>{/if}
 </div>
