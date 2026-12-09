@@ -248,19 +248,19 @@
   {:else if !story}
     <!-- before the story arrives: the card it came from, so the card can grow straight into this page -->
     {@const pk = app.peek?.id === id ? app.peek : null}
-    <div class="reader" aria-busy="true" style:view-transition-name={morphing ? "pm-card" : null}>
+    <div class="reader" aria-busy="true">
       <div><div class="reader-head">
         {#if pk}
           <div class="src">{#each pk.sources.slice(0, 3) as s}<Fav kind={s.kind} name={s.name} src={s.icon} />{/each}<span>{pk.sources.map(s => s.name).join(", ")}</span></div>
-          <h1 style:view-transition-name={morphing ? "pm-title" : null}>{pk.title}</h1>
-          {#if pk.chart}<div class="read-chart" style:view-transition-name={morphing ? "pm-media" : null}><ChartView chart={pk.chart} {lang} /></div>
+          <h1>{pk.title}</h1>
+          {#if pk.chart}<div class="read-chart" style:view-transition-name={morphing ? "pm-chart" : null}><ChartView chart={pk.chart} {lang} /></div>
           {:else if pk.image && pk.image.shape === "wide"}<figure class="read-hero" style:--ar="16 / 9"><Pic src={pk.image.src} eager vt={morphing ? "pm-media" : null} sizes="(min-width: 900px) 760px, 100vw" /></figure>{/if}
           <Skeleton last="62%" cls="mt-m" />
         {:else}<div class="src ph"></div><h1 class="ph">Loading…</h1>{/if}
       </div></div>
     </div>
   {:else}
-    <div class="reader" style:view-transition-name={morphing ? "pm-card" : null}>
+    <div class="reader">
       <div>
         <div class="reader-head">
           <div class="src">
@@ -272,7 +272,7 @@
               <span class="chip warn" title={si.kind === "report" ? `The article showed a paywall, login or error page. What you read comes from ${si.site}'s report on the same story.` : "The article showed a paywall, login or error page. What you read comes from what commenters on Hacker News say about it."}>Article unavailable · {si.kind === "report" ? `from ${si.site}` : "from the HN discussion"}</span>
             {/if}
           </div>
-          <h1 style:view-transition-name={morphing ? "pm-title" : null}>{story.title}</h1>
+          <h1>{story.title}</h1>
           {#if story.title_orig !== story.title}<span class="orig">{story.title_orig}</span>{/if}
           {#if newReports.length}
             <section class="new-since" aria-label="New since you last looked">
@@ -282,7 +282,7 @@
             </section>
           {/if}
           {#if heroChart}
-            <div class="read-chart" style:view-transition-name={morphing ? "pm-media" : null}><ChartView chart={heroChart} {lang} /></div>
+            <div class="read-chart" style:view-transition-name={morphing ? "pm-chart" : null}><ChartView chart={heroChart} {lang} /></div>
           {:else if hero}
             <figure class="read-hero" class:hidden={heroFailed} style:--ar={heroShape === "wide" ? "16 / 9" : hero.w && hero.h ? `${hero.w} / ${hero.h}` : "4 / 3"}>
               <Pic src={hero.src} eager vt={morphing ? "pm-media" : null} fit={heroShape === "wide" ? "cover" : "contain"} sizes="(min-width: 900px) 760px, 100vw" onsize={(r) => (heroShape = r >= 1.25 ? "wide" : "contain")} onfail={() => (heroFailed = true)} />

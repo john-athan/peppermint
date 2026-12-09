@@ -963,11 +963,15 @@ html.snap-feed .feed-tail { scroll-snap-align: start; }
 /* card and reader morph: the card's surface, picture and headline become the reader's, and back */
 :root[data-nav="morph"]::view-transition-old(root) { animation: pm-vt-fade-out calc(var(--spring-dur) * .5) ease both; }
 :root[data-nav="morph"]::view-transition-new(root) { animation: pm-vt-fade-in calc(var(--spring-dur) * .6) calc(var(--spring-dur) * .25) ease both; }
-::view-transition-group(pm-card), ::view-transition-group(pm-media), ::view-transition-group(pm-title) { animation-duration: var(--spring-dur); animation-timing-function: var(--spring); }
-::view-transition-old(pm-card) { animation: pm-vt-fade-out calc(var(--spring-dur) * .55) ease both; }
-::view-transition-new(pm-card) { animation: pm-vt-fade-in calc(var(--spring-dur) * .6) calc(var(--spring-dur) * .2) ease both; }
-::view-transition-old(pm-media), ::view-transition-new(pm-media) { height: 100%; object-fit: cover; animation-duration: var(--spring-dur); }
-::view-transition-old(pm-title), ::view-transition-new(pm-title) { animation-duration: calc(var(--spring-dur) * .7); }
+/* Opening a story moves only its picture: card and reader lay out headline and picture differently (side by side on a
+ * wide screen, headline above the picture in the reader), so a moving headline or card box would cross the picture and
+ * smear two line breaks into each other. The picture is one snapshot, the reader's on the way in and the reader's on the
+ * way back, cropped to the box as it grows or shrinks, so it reads as one picture whose crop opens up. Charts fade. */
+::view-transition-group(pm-media), ::view-transition-group(pm-chart) { animation-duration: var(--spring-dur); animation-timing-function: var(--spring); }
+::view-transition-group(pm-media) { overflow: clip; border-radius: 22px; }
+::view-transition-old(pm-media), ::view-transition-new(pm-media) { width: 100%; height: 100%; object-fit: cover; animation: none; }
+:root[data-morph="open"]::view-transition-old(pm-media) { opacity: 0; }
+:root[data-morph="close"]::view-transition-new(pm-media) { opacity: 0; }
 @keyframes pm-vt-fade-out { to { opacity: 0; } }
 @keyframes pm-vt-fade-in { from { opacity: 0; } }
 

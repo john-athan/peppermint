@@ -52,9 +52,10 @@ function transition(to: string, update: () => void, y: number, animate = true) {
   const vt = (document as any).startViewTransition;
   if (!animate || !vt || matchMedia("(prefers-reduced-motion: reduce)").matches) { run(); return; }
   document.documentElement.dataset.nav = dir;
+  if (morph) document.documentElement.dataset.morph = into ? "open" : "close";
   // the names go on the matching card and reader parts before the old page is captured
   app.morph = morph; flushSync();
-  vt.call(document, run).finished.finally(() => { delete document.documentElement.dataset.nav; app.morph = null; });
+  vt.call(document, run).finished.finally(() => { delete document.documentElement.dataset.nav; delete document.documentElement.dataset.morph; app.morph = null; });
 }
 export function go(path: string, replace = false) {
   // a query (a story opened with ?ask=…) lives in the URL only; routing looks at the bare path

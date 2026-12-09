@@ -163,7 +163,7 @@
 <div class="card-wrap" class:leaving class:big class:arrive={fresh >= 0} style:--k={fresh >= 0 ? fresh : null}>
   <div class="swipe-under" class:armed aria-hidden="true" style:opacity={Math.min(1, -dx / 120)}>{@html I.minus}<span>{dismissLabel}</span></div>
   <article bind:this={el} data-story={card.id} data-item tabindex="-1" use:viewed={track ? card.id : 0} class="card" class:big class:has-media={big && slides.length > 0} class:has-hero={!big && (shape === "wide" || !!chart)} class:pinned={card.pinned} class:pressed class:dragging={mode === "swipe"}
-    style:translate={dx ? `${dx}px 0` : null} style:rotate={dx ? `${dx * 0.02}deg` : null} style:view-transition-name={morph ? "pm-card" : null} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onclick={open} oncontextmenu={(e) => { if (held || pressed) e.preventDefault(); }}>
+    style:translate={dx ? `${dx}px 0` : null} style:rotate={dx ? `${dx * 0.02}deg` : null} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onclick={open} oncontextmenu={(e) => { if (held || pressed) e.preventDefault(); }}>
     {#if big}
       {#if slides.length}
         <div class="rail-wrap" style:view-transition-name={morph ? "pm-media" : null}>
@@ -184,7 +184,7 @@
           {/if}
         </div>
       {/if}
-    {:else if chart}<div class="card-chart" style:view-transition-name={morph ? "pm-media" : null}>{#if chart.title}<span class="ch-cap">{chart.title}</span>{/if}<ChartView {chart} lang={app.lang} compact /></div>
+    {:else if chart}<div class="card-chart" style:view-transition-name={morph ? "pm-chart" : null}>{#if chart.title}<span class="ch-cap">{chart.title}</span>{/if}<ChartView {chart} lang={app.lang} compact /></div>
     {:else if img && shape === "wide"}<Pic cls="card-hero" vt={morph ? "pm-media" : null} src={img.src} sizes="(min-width: 900px) 820px, 100vw" onsize={measured} onfail={() => (real = "none")} />{/if}
     <div class="src">
       {#if favs.length > 1}<span class="stack">{#each favs as f}<Fav kind={f.kind} name={f.name} src={f.icon} />{/each}</span>{:else}<Fav kind={favs[0]?.kind} name={favs[0]?.name} src={favs[0]?.icon} />{/if}
@@ -196,7 +196,7 @@
     <div class:card-row={!big && ((shape === "square" && !chart) || !!emblem)} class:card-text={big}>
       <div>
         {#if upd}<span class="upd-tag">{@html I.follow}Following · {upd.count} new {upd.count === 1 ? "report" : "reports"}</span>{/if}
-        <h2 style:view-transition-name={morph ? "pm-title" : null}><a href="/story/{card.id}">{card.title}</a></h2>
+        <h2><a href="/story/{card.id}">{card.title}</a></h2>
         <div class="body" aria-live="polite">
           {#if slim}<p class="hint">Only the headline could be read.{#if card.url}{" "}<a class="ext" href={card.url} target="_blank" rel="noopener noreferrer">Open the original</a>{/if}</p>
           {:else if text}<p class:caret={streaming}>{text}</p>
