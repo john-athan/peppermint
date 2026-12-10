@@ -9,6 +9,10 @@ export const app = $state({
   // installing as an app: "prompt" when the browser offers it, "ios" where Safari needs the share menu, "installed" when running as one
   install: null as null | "prompt" | "ios" | "installed",
   edition: null as Edition | null,
+  // when the sources were last pulled and the next one falls due; the sidebar shows them, and a press there asks Today
+  // to harvest now (harvestAsk changes, Today answers)
+  harvest: { last: null, next: null } as { last: number | null; next: number | null },
+  harvestAsk: 0,
   // offline: the app shows what this device kept; Claude and harvesting wait for the connection
   online: typeof navigator === "undefined" ? true : navigator.onLine,
   llmServer: false,
@@ -32,7 +36,7 @@ export function toast(msg: string, opts: { loading?: boolean; ms?: number; actio
 
 /** After a source is added: run its first harvest in the background, then show the new edition. */
 export function firstHarvest(name: string) {
-  drain("/api/harvest").then(async () => { app.edition = (await api<{ edition: Edition }>("/api/edition")).edition; toast(`${name}: first harvest done`); }).catch(() => {});
+  drain("/api/harvest").then(async () => { const r = await api<{ edition: Edition; harvest?: typeof app.harvest }>("/api/edition"); app.edition = r.edition; if (r.harvest) app.harvest = r.harvest; toast(`${name}: first harvest done`); }).catch(() => {});
 }
 
 // Page changes animate by direction: a deeper page (a story) slides in from the right, going back slides it out to

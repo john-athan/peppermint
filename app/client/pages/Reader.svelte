@@ -232,12 +232,28 @@
   const hero = $derived(story && !story.items.some(i => i.media) ? story.image ?? null : null);
   let heroShape = $state<"wide" | "contain">("wide"), heroFailed = $state(false);
   $effect(() => { heroShape = hero && hero.shape !== "wide" ? "contain" : "wide"; heroFailed = false; });
-  // what you are reading: the original, or your style with its language and level
+  // the badge says only what the page does not: that the article is being written, that this is the original, or that
+  // peppermint translated it; the language switch itself lives in the menu
   const reading = $derived.by(() => {
     if (!story || !app.llm) return "";
-    const parts = mode === "orig" ? ["Original"] : [lang === "de" ? "Deutsch" : "English"];
-    return (streaming ? "Writing · " : "") + parts.join(" · ");
+    if (mode === "orig") return streaming ? "Writing · Original" : "Original";
+    if (streaming) return "Writing";
+    return srcLang !== lang ? (lang === "de" ? `Aus dem ${srcLang === "en" ? "Englischen" : srcLang.toUpperCase()}` : `From ${srcLang === "de" ? "German" : srcLang.toUpperCase()}`) : "";
   });
+  // who published it: a topic feed or a search is not a publisher, so its item names its author or site instead
+  const byline = $derived(story ? [...new Set(story.items.map(i => i.kind === "topic" || i.kind === "agent" ? i.author || hostOf(i.url) : i.source))].filter(Boolean).slice(0, 2).join(", ") : "");
+  // a name the story is about links to its page at its first mention in the article (paragraphs only), once
+  const entFirst = $derived.by(() => {
+    const m = new Map<string, { name: string; page: string }>();
+    if (!story?.entities?.length || mode !== "style") return m;
+    for (const e of story.entities) {
+      if (!e.page) continue;
+      found: for (const [i, b] of bs.entries()) if (b.t === "p") for (const [j, r] of b.runs.entries()) if (!r.c && !r.b && r.s.includes(e.name)) { if (!m.has(`${i}:${j}`)) m.set(`${i}:${j}`, { name: e.name, page: e.page }); break found; }
+    }
+    return m;
+  });
+  const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
+  const listen = () => { video = false; audio = true; api("/api/signals", { method: "POST", json: { story_id: id, kind: "lens", meta: { lens: "audio" } } }).catch(() => {}); };
   const back = (e: MouseEvent) => { e.preventDefault(); history.length > 1 ? history.back() : go("/"); };
 </script>
 
@@ -245,8 +261,9 @@
   <header class="appbar">
     <a class="back" href="/" onclick={back}>{@html I.back}Today</a><span class="sp"></span>
     {#if reading}<button class="sse-badge" class:live={streaming} type="button" title="Reading settings" onclick={() => (menuOpen = true)}>{#if streaming}<i></i>{/if}<span>{reading}</span></button>{/if}
+    {#if story}<button class="ghost sm follow-btn" type="button" aria-pressed={following} onclick={toggleFollow} aria-label={following ? "Following" : "Follow"} title={following ? "Stop following this story" : "Follow: new reports on this story lead Today"}>{@html I.follow}<span>{following ? "Following" : "Follow"}</span></button>{/if}
     {#if story}<button class="icon-btn" type="button" aria-label="Share a link to this story" disabled={sharing} onclick={share}>{@html I.share}</button>{/if}
-    {#if story}<button class="icon-btn" type="button" aria-label="Reading settings and why you see this" aria-haspopup="dialog" onclick={() => (menuOpen = true)}>{@html I.more}</button>{/if}
+    {#if story}<button class="icon-btn" type="button" aria-label="Listen, video, research, the original, language and why you see this" aria-haspopup="dialog" onclick={() => (menuOpen = true)}>{@html I.more}</button>{/if}
   </header>
   {#if missing}
     <div class="empty"><b>{missing}</b><a href="/" onclick={back}>Back to Today</a></div>
@@ -268,16 +285,15 @@
     <div class="reader">
       <div>
         <div class="reader-head">
-          <div class="src">
-            {#each story.sources.slice(0, 3) as s}<Fav kind={s.kind} name={s.name} src={s.icon} />{/each}
-            <span>{story.items.map(i => i.source).filter((v, i, a) => a.indexOf(v) === i).join(", ")}{story.authors[0] ? ` · ${story.authors[0]}` : ""} · {ago(story.at)}</span>
+          <div class="src byline">
+            {#if art.kicker}<b class="kicker">{art.kicker}</b><span aria-hidden="true">·</span>{/if}
+            <span>{byline} · {ago(story.at)}</span>
             {#if story.meta?.points}<span class="chip">{story.meta.points} pts · {story.meta.comments} comments</span>{/if}
             {#if story.stand_in}
               {@const si = story.stand_in}
               <span class="chip warn" title={si.kind === "report" ? `The article showed a paywall, login or error page. What you read comes from ${si.site}'s report on the same story.` : "The article showed a paywall, login or error page. What you read comes from what commenters on Hacker News say about it."}>Article unavailable · {si.kind === "report" ? `from ${si.site}` : "from the HN discussion"}</span>
             {/if}
           </div>
-          {#if art.kicker}<p class="kicker">{art.kicker}</p>{/if}
           <h1>{story.title}</h1>
           {#if story.title_orig !== story.title}<span class="orig">{story.title_orig}</span>{/if}
           {#if newReports.length}
@@ -290,28 +306,11 @@
           {#if heroChart}
             <div class="read-chart" style:view-transition-name={morphing ? "pm-chart" : null}><ChartView chart={heroChart} {lang} /></div>
           {:else if hero}
-            <figure class="read-hero" class:hidden={heroFailed} style:--ar={heroShape === "wide" ? "16 / 9" : hero.w && hero.h ? `${hero.w} / ${hero.h}` : "4 / 3"}>
+            <figure class="read-hero" class:hidden={heroFailed} style:--ar={heroShape === "wide" ? "12 / 5" : hero.w && hero.h ? `${hero.w} / ${hero.h}` : "4 / 3"}>
               <Pic src={hero.src} eager vt={morphing ? "pm-media" : null} fit={heroShape === "wide" ? "cover" : "contain"} sizes="(min-width: 900px) 760px, 100vw" onsize={(r) => (heroShape = r >= 1.25 ? "wide" : "contain")} onfail={() => (heroFailed = true)} />
               {#if hero.credit}<figcaption>{hero.credit}</figcaption>{/if}
             </figure>
           {/if}
-          {#if story.entities?.length}
-            <div class="ents" aria-label="People and places">
-              {#each story.entities as e}
-                {#if e.page}<a class="ent" href={e.page} target="_blank" rel="noopener noreferrer" title="{e.name} on Wikipedia">{#if e.img}<img src={sized(e.img, 160)} alt="" loading="lazy" />{:else}<i>{e.name[0]}</i>{/if}{e.name}</a>
-                {:else}<span class="ent">{#if e.img}<img src={sized(e.img, 160)} alt="" loading="lazy" />{:else}<i>{e.name[0]}</i>{/if}{e.name}</span>{/if}
-              {/each}
-            </div>
-          {/if}
-          <div class="read-acts">
-            <button class="ghost sm" type="button" aria-pressed={following} onclick={toggleFollow} title={following ? "Stop following this story" : "Follow: new reports on this story lead Today"}>{@html I.follow}{following ? "Following" : "Follow"}</button>
-            {#if app.llm}
-              <button class="ghost sm" type="button" disabled={researching} aria-pressed={!!story.research} onclick={researchThis} title={story.research ? "Open this topic in Research" : "Research: searches in rounds and keeps the topic in Research, with its sources"}>{@html I.search}{story.research ? "In Research" : researching ? "Researching…" : "Research"}</button>
-              <button class="ghost sm" type="button" aria-pressed={audio} aria-label="Audio" title="Listen to this story" onclick={() => { video = false; audio = true; api("/api/signals", { method: "POST", json: { story_id: id, kind: "lens", meta: { lens: "audio" } } }).catch(() => {}); }}>{@html I.listen}</button>
-              <button class="ghost sm" type="button" aria-label="Video" title="Watch this story as a video" onclick={(e) => { videoFrom = (e.currentTarget as HTMLElement).getBoundingClientRect(); audio = false; video = true; api("/api/signals", { method: "POST", json: { story_id: id, kind: "lens", meta: { lens: "video" } } }).catch(() => {}); }}>{@html I.film}</button>
-              <button class="ghost sm" type="button" aria-pressed={mode === "orig"} aria-label="Original" title={mode === "orig" ? "Back to your style" : "The article as published"} onclick={toggleOrig}>{@html I.orig}</button>
-            {/if}
-          </div>
           {#if audio}<StoryAudio {id} lang={app.lang} onclose={() => (audio = false)} />{/if}
           {#each story.items.filter(i => i.media).slice(0, 1) as it}<Player media={it.media!} episode={it.id} title={it.title} poster={story.image ? sized(story.image.src, 800) : null} />{/each}
         </div>
@@ -338,7 +337,7 @@
           </div>
         {/if}
         <Discussion {id} />
-        {#if app.llm}<div class="ask-dock"><AskBar placeholder="Ask about this story…" busy={asking?.busy ?? false} onsubmit={ask} /></div>{/if}
+        {#if app.llm}<div class="ask-dock"><AskBar placeholder="Ask about this story…" busy={asking?.busy ?? false} onsubmit={ask} tool={{ icon: I.listen, label: "Listen to this story", pressed: audio, on: listen }} /></div>{/if}
       </div>
       <aside class="aside">
         {#if art.sources.length}
@@ -346,7 +345,7 @@
             <h3>{lang === "de" ? "Quellen" : "Sources"}</h3>
             <ol>
               {#each art.sources as s (s.n)}
-                <li id="src-{s.n}"><a class="it" href={s.url} target="_blank" rel="noopener noreferrer" onclick={clicked}><span class="num">{s.n}</span><span>{s.title}<small>{s.site}</small>{#if s.story}<small class="trig">{lang === "de" ? "Hat diesen Artikel ausgelöst" : "Started this article"}</small>{/if}</span></a></li>
+                <li id="src-{s.n}"><a class="it" href={s.url} target="_blank" rel="noopener noreferrer" onclick={clicked}><span class="num">{s.n}</span><span>{s.title}<small>{s.site}</small>{#if s.story}<small class="trig">{lang === "de" ? "Hat diesen Artikel ausgelöst" : "Started this article"}</small>{/if}</span></a>{#if s.story && s.n === art.sources.find(x => x.story)?.n}<button class="link-btn as-pub" type="button" onclick={toggleOrig}>{mode === "orig" ? (lang === "de" ? "Zurück zum Artikel" : "Back to the article") : (lang === "de" ? "Wie veröffentlicht lesen" : "Read as published")}</button>{/if}</li>
               {/each}
             </ol>
           </div>
@@ -358,6 +357,15 @@
           {/each}
           {#if story.meta?.hn && story.items[0]?.kind === "hackernews"}<a href={story.meta.hn} target="_blank" rel="noopener noreferrer" class="small">Discussion on Hacker News</a>{/if}
         </div>
+        {/if}
+        {#if story.entities?.length}
+          <div class="prov who">
+            <h3>{lang === "de" ? "Wer und wo" : "Who and where"}</h3>
+            {#each story.entities as e}
+              {#if e.page}<a class="ent" href={e.page} target="_blank" rel="noopener noreferrer" title="{e.name} on Wikipedia">{#if e.img}<img src={sized(e.img, 160)} alt="" loading="lazy" />{/if}<span>{e.name}{#if e.description}<small>{e.description}</small>{/if}</span></a>
+              {:else}<span class="ent">{#if e.img}<img src={sized(e.img, 160)} alt="" loading="lazy" />{/if}<span>{e.name}</span></span>{/if}
+            {/each}
+          </div>
         {/if}
       </aside>
     </div>
@@ -373,12 +381,12 @@
     {:else if b.t === "figure"}<FigureView figure={b.figure} {lang} pictures={art.pictures} oncite={cite} />
     {:else if b.t === "chart"}{#if b.chart && !(heroChart && b.chart.hero)}<ChartView chart={b.chart} {lang} />{/if}
     {:else if b.t === "chart-wait"}<div class="chart-wait pm-shimmer" aria-label="Claude is drawing a chart"></div>
-    {:else if b.t === "p"}<p class:caret={last} data-dig={i}>{@render rs(b.runs)}</p>{/if}
+    {:else if b.t === "p"}<p class:caret={last} data-dig={i}>{@render rs(b.runs, i)}</p>{/if}
     {#if dig && dig.part === part && dig.i === i}{@render digPanel()}{/if}
   {/each}
 {/snippet}
 
-{#snippet rs(list: Run[])}{#each list as r}{#if r.c}{#each r.c as n}<button type="button" class="cite" onclick={() => cite(n)} title={art.sources.find(x => x.n === n)?.site ?? ""}>{n}</button>{/each}{:else if r.b}<b>{r.s}</b>{:else}{r.s}{/if}{/each}{/snippet}
+{#snippet rs(list: Run[], bi = -1)}{#each list as r, j}{#if r.c}{#each r.c as n}<button type="button" class="cite" onclick={() => cite(n)} title={art.sources.find(x => x.n === n)?.site ?? ""}>{n}</button>{/each}{:else if r.b}<b>{r.s}</b>{:else}{@const e = entFirst.get(`${bi}:${j}`)}{#if e}{@const at = r.s.indexOf(e.name)}{r.s.slice(0, at)}<a class="ent-link" href={e.page} target="_blank" rel="noopener noreferrer" title="{e.name} on Wikipedia" onclick={(ev) => ev.stopPropagation()}>{e.name}</a>{r.s.slice(at + e.name.length)}{:else}{r.s}{/if}{/if}{/each}{/snippet}
 
 {#snippet digPanel()}
   {#if dig}
@@ -421,8 +429,16 @@
   </section>
 {/snippet}
 
-<Sheet bind:open={menuOpen} label="Reading settings">
+<Sheet bind:open={menuOpen} label="This story">
   {#if story}
+    {#if app.llm}
+      <div class="menu-acts">
+        <button class="ghost" type="button" aria-pressed={audio} onclick={() => { menuOpen = false; listen(); }}>{@html I.listen}Listen</button>
+        <button class="ghost" type="button" onclick={(e) => { videoFrom = (e.currentTarget as HTMLElement).getBoundingClientRect(); menuOpen = false; audio = false; video = true; api("/api/signals", { method: "POST", json: { story_id: id, kind: "lens", meta: { lens: "video" } } }).catch(() => {}); }}>{@html I.film}Video</button>
+        <button class="ghost" type="button" disabled={researching} aria-pressed={!!story.research} onclick={() => { menuOpen = false; researchThis(); }} title="Searches in rounds and keeps the topic in Research, with its sources">{@html I.search}{story.research ? "In Research" : researching ? "Researching…" : "Research"}</button>
+        <button class="ghost" type="button" aria-pressed={mode === "orig"} onclick={() => { menuOpen = false; toggleOrig(); }}>{@html I.orig}{mode === "orig" ? "Back to the article" : "As published"}</button>
+      </div>
+    {/if}
     <h3>Reading</h3>
     {#if app.llm}
       <span class="lbl">Language</span>

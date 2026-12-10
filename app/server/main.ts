@@ -145,7 +145,10 @@ function editionPayload(owner: number) {
   const { day, slot } = slotNow();
   const ed = db.query("SELECT * FROM editions WHERE owner_id = ? ORDER BY day DESC, CASE slot WHEN 'evening' THEN 1 ELSE 0 END DESC LIMIT 1").get(owner) as any;
   const sources = (db.query("SELECT count(*) AS n FROM sources WHERE owner_id = ? AND enabled = 1").get(owner) as { n: number }).n;
-  if (!ed) return { edition: null, sources, llm: hasLLM(), lang: readingLang(owner) };
+  // when the sources were last pulled and when the next one falls due (each on its own cadence): the sidebar shows both
+  const h = db.query("SELECT max(last_pull_at) AS last, min(last_pull_at + cadence_min * 60000) AS next FROM sources WHERE owner_id = ? AND enabled = 1 AND last_pull_at IS NOT NULL").get(owner) as { last: number | null; next: number | null };
+  const harvest = { last: h.last, next: h.next };
+  if (!ed) return { edition: null, sources, harvest, llm: hasLLM(), lang: readingLang(owner) };
   // saved stories live on the reading list; what you already scrolled past stays out
   const rows = [...(db.query(`SELECT st.*, ei.score, ei.reasons, ei.slot FROM edition_items ei JOIN stories st ON st.id = ei.story_id WHERE ei.edition_id = ?
     AND st.id NOT IN (SELECT story_id FROM pins WHERE owner_id = ?)
@@ -159,7 +162,7 @@ function editionPayload(owner: number) {
   const ups = followUpdates(owner);
   const upIds = new Set(ups.map(u => u.id));
   const cards = rows.filter(r => !upIds.has(r.id)).map(cardFor);
-  return {
+  return { harvest, 
     updates: ups,
     edition: { id: ed.id, day: ed.day, slot: ed.slot, current: ed.day === day && ed.slot === slot, considered: ed.considered, updated_at: ed.updated_at,
       cut: merged ? [{ reason: "Duplicates merged into stories", n: merged }, ...cut] : cut, cards, viewed, saved,

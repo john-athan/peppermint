@@ -9,8 +9,10 @@
   import { I } from "../lib/icons";
   import type { SearchHit } from "../../shared/types";
 
-  let { placeholder, search = false, busy = false, onsubmit, oncapture }: {
+  let { placeholder, search = false, busy = false, onsubmit, oncapture, tool }: {
     placeholder: string; search?: boolean; busy?: boolean; onsubmit: (text: string) => Promise<unknown> | unknown;
+    /** a button at the start of the bar in place of the spark, for the page's own way in (the reader's Listen) */
+    tool?: { icon: string; label: string; on: () => void; pressed?: boolean };
     /** shows a camera button that starts an investigation */
     oncapture?: () => void;
   } = $props();
@@ -46,7 +48,8 @@
 
 <div class="ask-wrap" bind:this={wrap} onfocusout={out}>
   <div class="ask">
-    <span class="ask-spark">{@html I.spark}</span>
+    {#if tool}<button class="ask-tool" type="button" aria-label={tool.label} title={tool.label} aria-pressed={tool.pressed ?? false} onclick={tool.on}>{@html tool.icon}</button>
+    {:else}<span class="ask-spark">{@html I.spark}</span>{/if}
     <input type="text" bind:value={text} {placeholder} oninput={typed} onkeydown={key} enterkeyhint="send" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label={placeholder}
       role={search ? "combobox" : undefined} aria-expanded={search ? shown : undefined} aria-controls={search ? listId : undefined} aria-activedescendant={shown && sel >= 0 ? `${listId}-${sel}` : undefined} />
     {#if working || busy}<Loading inline text="The agent is working" />

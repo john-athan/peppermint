@@ -9,7 +9,7 @@ installMotionTokens();
 installKeys();
 
 const boot = JSON.parse(document.getElementById("boot")?.textContent || "{}");
-Object.assign(app, { auth: !!boot.auth, setup: !!boot.setup, llm: !!boot.llm, lang: boot.lang === "de" ? "de" : "en", sources: boot.sources ?? 0, edition: boot.edition ?? null, updates: boot.updates ?? [] });
+Object.assign(app, { auth: !!boot.auth, setup: !!boot.setup, llm: !!boot.llm, lang: boot.lang === "de" ? "de" : "en", sources: boot.sources ?? 0, edition: boot.edition ?? null, harvest: boot.harvest ?? { last: null, next: null }, updates: boot.updates ?? [] });
 app.llmServer = app.llm;
 // offline: Claude and harvesting wait; what this device kept stays readable. Back online, the reading list is kept fresh.
 function connection() { app.online = navigator.onLine; app.llm = app.llmServer && app.online; if (app.online) keepList(); }

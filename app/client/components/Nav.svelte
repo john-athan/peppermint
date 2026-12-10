@@ -4,6 +4,17 @@
   import { I } from "../lib/icons";
   import Mark from "./Mark.svelte";
   import AccountSwitch from "./AccountSwitch.svelte";
+  import { go } from "../lib/state.svelte";
+  // the time of day, or the day when it is not today
+  const at = (t: number) => {
+    const d = new Date(t), hm = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return d.toDateString() === new Date().toDateString() ? hm : `${d.toLocaleDateString([], { weekday: "short" })} ${hm}`;
+  };
+  let now = $state(Date.now());
+  $effect(() => { const t = setInterval(() => (now = Date.now()), 60_000); return () => clearInterval(t); });
+  const next = $derived(app.harvest.next ? (app.harvest.next <= now ? "next any minute" : `next at ${at(app.harvest.next)}`) : "");
+  // pressing the status harvests now; Today runs it (with its progress), so another page goes there first
+  function harvest() { if (app.path !== "/") go("/"); app.harvestAsk++; }
   const tabs = [
     { path: "/", label: "Today", icon: I.today, match: (p: string) => p === "/" || p.startsWith("/story/") },
     { path: "/list", label: "List", icon: I.save },
@@ -24,7 +35,10 @@
       {@html t.icon}<span>{t.label}</span>
     </Link>
   {/each}
-  <div class="foot">Pull down on Today, or press <kbd>R</kbd>, to harvest.</div>
+  <!-- the foot holds the account at the bottom even before there is a harvest to report -->
+  <div class="nav-foot">{#if app.harvest.last}
+    <button class="foot" type="button" title="Harvest now (on Today: pull down, or press R)" onclick={harvest}>{@html I.refresh}<span>Harvested {at(app.harvest.last)}{#if next}<small>{next}</small>{/if}</span></button>
+  {/if}</div>
   <!-- the account in front, and switching to another; on a phone the bar has no room left, so Today's header carries it -->
   <AccountSwitch wide cls="nav-acct" />
 </nav>

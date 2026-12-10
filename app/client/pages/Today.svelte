@@ -24,7 +24,7 @@
   const through = $derived(ed?.cards.length ?? 0);
   const considered = $derived(Math.max(through, ed?.considered ?? 0));
 
-  async function refresh() { const r = await api("/api/edition"); app.edition = r.edition; app.updates = r.updates ?? []; app.sources = r.sources; app.llmServer = r.llm; app.llm = r.llm && app.online; cut = null; app.feed = { cards: [], done: false, fresh: [] }; }
+  async function refresh() { const r = await api("/api/edition"); app.edition = r.edition; if (r.harvest) app.harvest = r.harvest; app.updates = r.updates ?? []; app.sources = r.sources; app.llmServer = r.llm; app.llm = r.llm && app.online; cut = null; app.feed = { cards: [], done: false, fresh: [] }; }
 
   // ---- endless: after the edition, the next stories your palate rates as likely interesting, a page at a time,
   // fetched well before you reach the end; it stops only when nothing interesting is left ----
@@ -66,6 +66,9 @@
     });
   }
 
+  // the sidebar's harvest status was pressed (here, or on another page that came back to Today)
+  let asked = app.harvestAsk;
+  $effect(() => { if (app.harvestAsk !== asked) { asked = app.harvestAsk; harvestNow(); } });
   // first visit with sources but no edition yet: harvest right away
   $effect(() => { if (app.sources && !ed && !busy) harvestNow(); });
   // keep an open edition fresh when the tab comes back; the new edition starts at its top, so glide there as it loads
