@@ -7,6 +7,10 @@ import { profile, subscriberCount } from "./desk";
 import { send, validAddress } from "./mail";
 import { readFields, TooLarge } from "./body";
 import type { Block, DraftMeta, Profile } from "../shared/types";
+import { normalize, splitCharts } from "../shared/chart";
+import { normalizeFigure, repair as repairChart } from "../shared/figure";
+import { chartSvg } from "./chartsvg";
+import { FIGURE_STYLE, figureHtml } from "./figuresvg";
 
 const esc = (s: string) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const CSP = "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
@@ -248,9 +252,27 @@ export function newShareCode(): string {
   return Array.from(b, x => ALPHABET[x % ALPHABET.length]).join("");
 }
 
-/** The small markdown the lenses write (client/lib/lens.ts), as HTML: headings, lists, quotes, **bold**. Charts and
- *  key-figure blocks are dropped, since they need the app to draw them. */
-function lensHtml(text: string): string {
+/** An article's figures and charts drawn at rest (server/figuresvg.ts, server/chartsvg.ts); the share page has no app
+ *  to draw them. Each stands on its own paragraph as a placeholder until lensHtml puts it in. */
+function drawFences(text: string, lang: string): { text: string; figs: string[] } {
+  const figs: string[] = [];
+  const out = splitCharts(text).parts.map(p => {
+    if ("text" in p) return p.text;
+    const src = "figure" in p ? p.figure : p.chart;
+    const f = "figure" in p ? normalizeFigure(src) : null;
+    let html = f && "figure" in f ? figureHtml(f.figure, lang) : "";
+    if (!html) { const c = normalize("figure" in p ? repairChart(src) : src); if ("chart" in c) html = `<figure class="fig chart">${chartSvg(c.chart, lang)}</figure>`; }
+    if (!html) return "";
+    figs.push(html);
+    return `\n\n@@fig${figs.length - 1}@@\n\n`;
+  });
+  return { text: out.join(""), figs };
+}
+
+/** The small markdown the lenses write (client/lib/lens.ts), as HTML: headings, lists, quotes, **bold**, and an
+ *  article's figures and charts drawn at rest. */
+function lensHtml(raw: string, lang = "en"): string {
+  const { text, figs } = drawFences(raw, lang);
   const inline = (s: string) => { const p = s.split("**"); return p.length % 2 ? p.map((x, i) => i % 2 ? `<b>${esc(x)}</b>` : esc(x)).join("") : esc(s); };
   const out: string[] = [];
   // an article's head lines (@sources, @kicker) and citation markers point into the app; the page drops them
@@ -264,7 +286,9 @@ function lensHtml(text: string): string {
     };
     for (const l of lines) {
       const h = /^(#{2,3})\s+(.+)$/.exec(l), li = /^[-•*]\s+(.+)$/.exec(l), q = /^>\s?(.*)$/.exec(l);
-      if (h) { flush(); out.push(`<h2>${esc(h[2].replace(/\*\*/g, ""))}</h2>`); }
+      const fig = /^@@fig(\d+)@@$/.exec(l);
+      if (fig) { flush(); out.push(figs[Number(fig[1])] ?? ""); }
+      else if (h) { flush(); out.push(`<h2>${esc(h[2].replace(/\*\*/g, ""))}</h2>`); }
       else if (li) { if (para.length) { out.push(`<p>${inline(para.join(" "))}</p>`); para = []; } list.push(li[1]); }
       else if (q) { flush(); out.push(`<blockquote>${inline(q[1])}</blockquote>`); }
       else { if (list.length) flush(); para.push(l); }
@@ -278,7 +302,7 @@ const SHARE_T = {
   en: { tldr: "In short", sources: "Reports this is built on", by: "Retold by peppermint from", report: "report", reports: "reports", none: "This story has not been written up yet. The reports it is built on:", gone: "This link no longer works", goneText: "Whoever shared it has stopped sharing it." },
   de: { tldr: "Kurz gesagt", sources: "Die Berichte dahinter", by: "Von peppermint nacherzählt aus", report: "Bericht", reports: "Berichten", none: "Diese Geschichte ist noch nicht aufgeschrieben. Die Berichte dahinter:", gone: "Dieser Link gilt nicht mehr", goneText: "Wer ihn geteilt hat, teilt ihn nicht mehr." },
 };
-const SHARE_STYLE = `<style>.top .mark{display:block;width:30px;height:30px}.body ul{padding-left:22px;margin:0 0 1.05em}.body li{margin:0 0 .4em}.body blockquote{margin:0 0 1.05em;padding-left:16px;border-left:3px solid var(--rule);color:var(--muted)}.lead{background:var(--paper);border:1px solid var(--rule);border-radius:20px;padding:18px 20px 4px;margin:0 0 30px;font:17px/1.55 var(--sans)}.lead .kicker{margin:0 0 8px}.lead .body p:first-child::first-letter{font:inherit;float:none;margin:0;color:inherit}</style>`;
+const SHARE_STYLE = `<style>.top .mark{display:block;width:30px;height:30px}.body ul{padding-left:22px;margin:0 0 1.05em}.body li{margin:0 0 .4em}.body blockquote{margin:0 0 1.05em;padding-left:16px;border-left:3px solid var(--rule);color:var(--muted)}.lead{background:var(--paper);border:1px solid var(--rule);border-radius:20px;padding:18px 20px 4px;margin:0 0 30px;font:17px/1.55 var(--sans)}.lead .kicker{margin:0 0 8px}.lead .body p:first-child::first-letter{font:inherit;float:none;margin:0;color:inherit}.fig.chart{padding:0;border:0;background:none}.fig.chart svg{width:100%;height:auto}${FIGURE_STYLE}</style>`;
 
 /** The page behind a short link, or null when the path is no share link (the app answers it then). */
 export function serveShared(req: Request, url: URL, origin: string, viewer: number | null): Response | null {
@@ -307,7 +331,7 @@ export function serveShared(req: Request, url: URL, origin: string, viewer: numb
 <p class="kicker">${esc(dateFmt(st.last_at, lang))}</p><h1>${esc(title)}</h1>
 <div class="by">${t.by} ${n} ${n === 1 ? t.report : t.reports}</div>
 ${lead ? `<div class="lead"><p class="kicker">${t.tldr}</p><div class="body">${lensHtml(lead)}</div></div>` : ""}
-${story ? `<div class="body">${lensHtml(story)}</div>` : lead ? "" : `<p>${t.none}</p>`}
+${story ? `<div class="body">${lensHtml(story, lang)}</div>` : lead ? "" : `<p>${t.none}</p>`}
 <section><h3>${t.sources}</h3><ol class="src">${items.map(i => `<li>${safe(i.url) ? `<a href="${esc(safe(i.url))}" rel="noopener nofollow">${esc(i.title)}</a>` : esc(i.title)} <span>${esc(i.source)}</span></li>`).join("")}</ol></section>
 <footer><span>peppermint</span></footer></main></body></html>`;
   return html(page, 200, { "x-robots-tag": "noindex" });

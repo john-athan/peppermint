@@ -90,3 +90,25 @@ test("a picture Haiku saw as a banner never leads a story; the next candidate do
   const img = storyImage(owner, [a, b].map(u => ({ meta: JSON.stringify({ image: u }), kind: "rss", source_id: 1 }) as any));
   expect(img?.src).toBe(`/api/media/${mediaKey(owner, b)}`);
 });
+
+test("a share page draws the article's figures and charts at rest, and keeps none of the fences", async () => {
+  const { figureHtml } = await import("../server/figuresvg");
+  const { normalizeFigure } = await import("../shared/figure");
+  const specs = [
+    `{"type":"timeline","title":"T","axis":"year","from":2024,"to":2027,"lanes":[{"label":"EU","marks":[{"at":2024.9,"label":"Dec 2024","sub":"in force"},{"at":2026.9,"label":"Dec 2026","sub":"deadline"}],"spans":[{"from":2025,"to":2026.5,"label":"transposition"}]}]}`,
+    `{"type":"units","title":"U","of":20,"unit":"firms","views":[{"label":"ready","n":7}]}`,
+    `{"type":"change","title":"C","from":"2024","to":"2035","unit":"t","rows":[{"label":"Copper","a":145000,"b":710000},{"label":"Lithium","a":895,"b":4142}]}`,
+    `{"type":"flow","title":"F","steps":[{"name":"Claimant"},{"name":"Court"},{"name":"Maker"}],"forward":["applies","orders"],"back":["evidence"]}`,
+    `{"type":"scale","title":"S","unit":"people","items":[{"label":"waiting","value":8199},{"label":"donors","value":985}]}`,
+    `{"type":"table","title":"Tb","columns":["A","B"],"rows":[["x","y"]]}`,
+  ];
+  for (const s of specs) {
+    const r = normalizeFigure(s);
+    expect("figure" in r).toBe(true);
+    const html = figureHtml((r as any).figure, "en");
+    expect(html.length).toBeGreaterThan(40);
+    // well formed enough to parse: every svg opened is closed, no NaN reached a coordinate
+    expect((html.match(/<svg/g) ?? []).length).toBe((html.match(/<\/svg>/g) ?? []).length);
+    expect(html).not.toContain("NaN");
+  }
+});

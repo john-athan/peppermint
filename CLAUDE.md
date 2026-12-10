@@ -57,7 +57,7 @@ Look here first. If something close exists, extend it; do not write a second one
 | Dates, numbers | `ago`, `dayLabel`, `signed` | `client/lib/format.ts` |
 | Animation, springs, haptics | `animate`, `flyTo` (one element or several, to a tab), `steepIn`, `var(--spring)`/`var(--snappy)` in CSS | `client/lib/motion.ts` |
 | Charts | `shared/chart.ts` (format), `<Chart>` (drawing) | |
-| Article figures (timeline, units, change, flow, scale, table, quote, photo, note) | `shared/figure.ts` (format, `normalizeFigure`), `<Figure>` (drawing, one-time animation); the writer's rule is `ARTICLE_RULE` | `server/article.ts`, `client/components/Figure.svelte` |
+| Article figures (timeline, units, change, flow, scale, table, quote, photo, note) | `shared/figure.ts` (format, `normalizeFigure`), `<Figure>` (drawing, one-time animation); the writer's rule is `ARTICLE_RULE`; at rest for share pages `figureHtml` (charts: `chartSvg`) | `server/article.ts`, `client/components/Figure.svelte`, `server/figuresvg.ts` |
 | An article's head lines (`@sources`, `@pictures`, `@kicker`) and citations `[n]` | `articleParts`, `runs(s, true)` | `client/lib/lens.ts` |
 | Maps (countries, states, places, amounts) | `"type": "map"` in a chart; `resolve`, `mapLayout` (layout for app and email), `loadGeo` (outlines, once) | `shared/geo.ts`, `client/lib/geo.ts` |
 | Stand-in for a missing picture | `<Emblem spec seed wide small>`; `emblemFor(card)` picks motif and mood (tagger, else topic), moods in `.emblem` in `app.css` | `client/components/Emblem.svelte`, `shared/emblem.ts` |
