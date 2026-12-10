@@ -175,17 +175,16 @@ export function validTags(t: any, allowed: Set<string> = TOPIC_SET): t is Tags {
     Array.isArray(t.atoms) && t.atoms.every((a: any) => a && typeof a.kind === "string" && typeof a.text === "string") && typeof t.opinion === "boolean";
 }
 
-export type LensReq = { lens: "brief" | "tldr" | "translate" | "digest" | "audio" | "video" | "discussion" | "update"; lang: "en" | "de"; level: 1 | 2 | 3 };
-export const LENSES = ["brief", "tldr", "translate", "digest", "audio", "video", "discussion", "update"] as const;
-const LEVELS = ["", "Simple: short sentences, everyday words, explain any term.", "Standard: clear and direct, for an informed reader.", "Expert: dense, precise, keep the technical terms and numbers."];
+export type LensReq = { lens: "brief" | "tldr" | "translate" | "digest" | "article" | "audio" | "video" | "discussion" | "update"; lang: "en" | "de"; level: 1 | 2 | 3 };
+export const LENSES = ["brief", "tldr", "translate", "digest", "article", "audio", "video", "discussion", "update"] as const;
 const LANG = { en: "English", de: "German" };
 const LENS_RULES: Record<string, string> = {
   update: "The reader follows this story. Say what is new since they last looked, using only the new reports and comparing with what they already knew: one to three sentences, lead with the change itself (what happened, decided, revealed or corrected), then why it matters to them. Do not repeat what they already knew. No preamble.",
   tldr: "Write a TL;DR for this one reader: one to three sentences. Lead with what in the story touches what they care about (their interests are below), then the core of what happened. Leave out what they would not care about. When public comments are given below, end with one more sentence on what the discussion says (the main view or the sharpest disagreement); without comments, do not mention a discussion. No preamble.",
   discussion: "Summarize what people say about this story, from the public comments given below: 3 to 6 short lines, each on its own line, or a short paragraph, in the reader's language. Cover the main opinions, the strongest disagreement, notable expert or first-hand comments with the commenter's handle, and anything the comments add to or correct about the article. Quote sparingly. Never invent anything that is not in the comments. No preamble.",
   translate: "Translate the original text faithfully. Keep paragraph breaks and the text's own structure markers exactly: lines starting with ## or ### stay headings, lines starting with - stay list items, **bold** stays bold. No commentary.",
-  digest: "Retell the whole article for this reader, the way the reader likes to read: keep every fact, name, number, date and place that matters, drop filler, repetition and promotion, at most half the original length. Where the original has sections or lists (lines starting with ##, ### or -), keep that structure with the same markers; otherwise write short paragraphs separated by blank lines. No preamble, no commentary.",
-  brief: "Write a brief for the reader's feed: three to five short sentences, at most 110 words. What happened, the one detail or number that matters, and why it matters to this reader. Write it the way the reader likes to read. No preamble, no headline, no sign-off.",
+  digest: "Retell the whole article for this reader: keep every fact, name, number, date and place that matters, drop filler, repetition and promotion, at most half the original length. Where the original has sections or lists (lines starting with ##, ### or -), keep that structure with the same markers; otherwise write short paragraphs separated by blank lines. No preamble, no commentary.",
+  brief: "Write a brief for the reader's feed: three to five short sentences, at most 110 words. What happened, the one detail or number that matters, and why it matters to this reader. No preamble, no headline, no sign-off.",
   audio: "Write a spoken script for one narrator, at most 90 seconds and shorter when there is less to say: written for the ear, short sentences, numbers as words where they read better, no symbols, no lists, no stage directions. Start with the news itself and with what touches this reader. End with what to watch next only when the material names it.",
   video: `Write a storyboard for a vertical short video of 30 to 45 seconds with 5 to 7 scenes. One scene per line, exactly \`Caption | Narration | Visual\`. Caption: at most seven words shown large on screen. Narration: one or two short spoken sentences. Visual: one JSON object on the same line saying what the scene shows, chosen only from the material given:
 {"stat": "385×", "label": "less compute"}: one striking number stated in the text, with a short label
@@ -219,7 +218,7 @@ When the material has nothing to write about (only a headline, a login, cookie o
 The length follows the substance: when the material is thin (a teaser, a one-line description), write less, even a single sentence, instead of filling the space, and never invent things to watch for.
 What the reader cares about: ${palateNote}`;
   const charts = req.lens === "digest" ? `\n\n${CHART_RULE}` : req.lens === "brief" ? `\n\n${CHART_RULE}\nFor a brief: at most one chart, and only when it is the story's core finding, then always with "hero": true, after the sentences.` : "";
-  const user = `${LENS_RULES[req.lens]}${charts}\nLanguage: ${LANG[req.lang]}. Level: ${LEVELS[req.level]}\n\nSources: ${story.sources}\nTitle: ${story.title}\n\nFacts:\n${story.atoms}\n\n${story.extra ? `${story.extra}\n\n` : ""}Text:\n${story.text.slice(0, 12000)}`;
+  const user = `${LENS_RULES[req.lens]}${charts}\nLanguage: ${LANG[req.lang]}.\n\nSources: ${story.sources}\nTitle: ${story.title}\n\nFacts:\n${story.atoms}\n\n${story.extra ? `${story.extra}\n\n` : ""}Text:\n${story.text.slice(0, 12000)}`;
   // reading numbers out of figures is worth a little more thought than a plain retelling
   yield* streamText(system, user, { effort: req.lens === "video" || images.length ? "medium" : "low", images, model: lensModel(req.lens) });
 }

@@ -4,7 +4,7 @@
   import { app, go, toast, type Card } from "../lib/state.svelte";
   import { api, beacon, sse } from "../lib/api";
   import { ago, signed, digParts } from "../lib/format";
-  import { blocks, type LensBlock } from "../lib/lens";
+  import { articleParts, blocks, type LensBlock, type Run } from "../lib/lens";
   import { markSentence, sentenceAt } from "../lib/dig";
   import { I } from "../lib/icons";
   import Fav from "../components/Fav.svelte";
@@ -15,6 +15,7 @@
   import Player from "../components/Player.svelte";
   import Pic, { sized } from "../components/Pic.svelte";
   import ChartView from "../components/Chart.svelte";
+  import FigureView from "../components/Figure.svelte";
   import Discussion from "../components/Discussion.svelte";
   import { flyTo, haptic } from "../lib/motion";
   import AskBar from "../components/AskBar.svelte";
@@ -23,10 +24,12 @@
   let { id }: { id: number } = $props();
   type Story = Card & { items: { id: number; title: string; url: string; author: string; published_at: number; lang: string; source: string; kind: string; media?: { audio: string | null; video: string | null; duration: number | null; image: string | null } }[]; people: string[]; entities: { name: string; kind: "person" | "place" | "org"; img: string | null; page: string | null; description?: string | null }[]; figures?: { src: string; caption: string }[]; atoms: { kind: string; text: string }[]; share?: string | null };
   let story = $state<Story | null>(null), missing = $state("");
-  // a story opens in your style: the TL;DR leads, the whole story retold follows once you scroll past it. Original is
-  // the article as published, in its own language
-  let mode = $state<"style" | "orig">("style"), lang = $state<"en" | "de">("en"), level = $state(2);
-  let lead = $state(""), leading = $state(false), bodyWaits = $state(false), moreEl: HTMLElement | undefined = $state(), stopLead: (() => void) | null = null;
+  // a story opens as peppermint's article: the TL;DR leads while the article (researched, cited, with figures) is
+  // written below it. Original is the article as published, in its own language. There is no level or style: each
+  // piece is written once, as well as it can be
+  let mode = $state<"style" | "orig">("style"), lang = $state<"en" | "de">("en");
+  const level = 2;
+  let lead = $state(""), leading = $state(false), stopLead: (() => void) | null = null, status = $state("");
   let audio = $state(false), video = $state(false), videoFrom = $state<DOMRect | null>(null);
   let text = $state(""), streaming = $state(false), failed = $state<{ code: string; message: string } | null>(null);
   let tuneOpen = $state(false), menuOpen = $state(false);
@@ -111,34 +114,38 @@
 
   const thin = { code: "thin", message: "Only the headline could be read: the page showed a login, paywall or error page, and no archived copy, discussion or other report had more." };
   async function run() {
-    stop?.(); stopLead?.(); closeDig(); failed = null; text = ""; lead = ""; leading = false; bodyWaits = false; streaming = false;
+    stop?.(); stopLead?.(); closeDig(); failed = null; text = ""; lead = ""; leading = false; streaming = false; status = "";
     if (!story) return;
     if (mode === "orig" || !app.llm) { const o = await api(`/api/stories/${id}/original`); text = o.text; return; }
     if (story.short) { steepBody(); return; }
-    // the TL;DR first; the retelling waits until the reader scrolls toward it
-    leading = true; bodyWaits = true;
+    // the TL;DR and the article start together: the article takes a while (it reads more and draws)
+    leading = true; steepBody();
     stopLead = sse(`/api/stories/${id}/lens/tldr?lang=${lang}&level=${level}`, {
       delta: d => { lead += d.t; },
-      done: d => { leading = false; if (d.material === "none" && !lead) { bodyWaits = false; failed = thin; } },
+      done: d => { leading = false; if (d.material === "none" && !lead) failed = thin; },
       error: () => { leading = false; },
     });
   }
   function steepBody() {
-    bodyWaits = false; streaming = true;
-    stop = sse(`/api/stories/${id}/lens/digest?lang=${lang}&level=${level}`, {
+    streaming = true;
+    stop = sse(`/api/stories/${id}/lens/article?lang=${lang}&level=${level}`, {
+      status: d => { status = d.text ?? ""; },
       delta: d => { text += d.t; },
       // research found nothing behind the headline: say so instead of an empty page
-      done: d => { streaming = false; if (d.material === "none" && !text) failed = thin; },
+      done: d => { streaming = false; if (d.material === "none" && !art.body.trim()) failed = thin; },
       error: d => { streaming = false; failed = d; },
     });
   }
-  // the retelling starts once the TL;DR is written and its end comes near the screen
-  $effect(() => {
-    if (!moreEl || !bodyWaits || leading) return;
-    const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); steepBody(); } }, { rootMargin: "0px 0px 300px 0px" });
-    io.observe(moreEl);
-    return () => io.disconnect();
-  });
+  // a citation: on a wide screen the source lights up in the list beside the text; on a phone it is named in a toast
+  function cite(n: number) {
+    const s = art.sources.find(x => x.n === n);
+    if (!s) return;
+    const li = document.getElementById(`src-${n}`);
+    if (li && matchMedia("(min-width: 900px)").matches) {
+      li.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      li.classList.remove("flash"); void li.offsetWidth; li.classList.add("flash");
+    } else toast(`${s.site}: ${s.title}`, { ms: 5000, action: s.url ? { label: "Open", run: () => window.open(s.url, "_blank", "noopener") } : undefined });
+  }
   const toggleOrig = () => {
     mode = mode === "orig" ? "style" : "orig"; run();
     if (mode === "orig") api("/api/signals", { method: "POST", json: { story_id: id, kind: "lens", meta: { lens: "orig" } } }).catch(() => {});
@@ -215,7 +222,8 @@
     const r = await api("/api/signals", { method: "POST", json: { story_id: id, kind, subjects } });
     toast(r.moved?.length ? `Palate: ${r.moved.map((m: any) => m.name).join(", ")} ${kind === "more" ? "up" : "down"}` : "Palate updated.");
   }
-  const bs = $derived(blocks("digest", text)), leadBs = $derived(blocks("tldr", lead));
+  const art = $derived(mode === "style" ? articleParts(text) : { sources: [], pictures: [], kicker: "", body: text });
+  const bs = $derived(blocks(mode === "style" ? "article" : "orig", art.body)), leadBs = $derived(blocks("tldr", lead));
   // this story is the one a card is growing into (or shrinking back to)
   const morphing = $derived(app.morph === id);
   // the brief's chart, when Claude marked it as the story's core, stands at the top in place of the picture; the same
@@ -230,7 +238,7 @@
   // what you are reading: the original, or your style with its language and level
   const reading = $derived.by(() => {
     if (!story || !app.llm) return "";
-    const parts = mode === "orig" ? ["Original"] : ["Your style", lang === "de" ? "Deutsch" : "English", ...(level !== 2 ? [level === 1 ? "Simple" : "Expert"] : [])];
+    const parts = mode === "orig" ? ["Original"] : [lang === "de" ? "Deutsch" : "English"];
     return (streaming || leading ? "Writing · " : "") + parts.join(" · ");
   });
   const back = (e: MouseEvent) => { e.preventDefault(); history.length > 1 ? history.back() : go("/"); };
@@ -272,6 +280,7 @@
               <span class="chip warn" title={si.kind === "report" ? `The article showed a paywall, login or error page. What you read comes from ${si.site}'s report on the same story.` : "The article showed a paywall, login or error page. What you read comes from what commenters on Hacker News say about it."}>Article unavailable · {si.kind === "report" ? `from ${si.site}` : "from the HN discussion"}</span>
             {/if}
           </div>
+          {#if art.kicker}<p class="kicker">{art.kicker}</p>{/if}
           <h1>{story.title}</h1>
           {#if story.title_orig !== story.title}<span class="orig">{story.title_orig}</span>{/if}
           {#if newReports.length}
@@ -318,13 +327,12 @@
               {#if leading && !lead}<Skeleton lines={2} last="70%" label="Writing the TL;DR" />{:else}{@render prose(leadBs, "lead", leading)}{/if}
               {#if !dug && lead && !leading}<p class="hint">Tap any sentence to check it, see the data behind it, find who said it or have it explained.</p>{/if}
             </section>
-            <div bind:this={moreEl}></div>
           {/if}
           {#if failed}
             <div class="notice"><b>{failed.code === "no_llm" ? "Steeping is off" : failed.code === "thin" ? "Nothing to read here" : "Could not steep this"}</b><span>{failed.message}</span>{#if failed.code !== "no_llm" && failed.code !== "thin"}<button class="ghost" type="button" onclick={run}>Try again</button>{/if}</div>
-          {:else if streaming && !text}
-            <Skeleton last="62%" label="Retelling the story in your style" />
-          {:else if !bodyWaits}
+          {:else if streaming && !bs.length}
+            <Skeleton lines={4} last="62%" label={status || "Writing the article"} />{#if status}<p class="hint">{status}…</p>{/if}
+          {:else}
             {@render prose(bs, "body", streaming)}
             {#if !bs.length && (streaming || !text) && !leading}<p class="caret dim"></p>{/if}
           {/if}
@@ -340,6 +348,16 @@
         {#if app.llm}<div class="ask-dock"><AskBar placeholder="Ask about this story…" busy={asking?.busy ?? false} onsubmit={ask} /></div>{/if}
       </div>
       <aside class="aside">
+        {#if art.sources.length}
+          <div class="prov">
+            <h3>{lang === "de" ? "Quellen" : "Sources"}</h3>
+            <ol>
+              {#each art.sources as s (s.n)}
+                <li id="src-{s.n}"><a class="it" href={s.url} target="_blank" rel="noopener noreferrer" onclick={clicked}><span class="num">{s.n}</span><span>{s.title}<small>{s.site}</small>{#if s.story}<small class="trig">{lang === "de" ? "Hat diesen Artikel ausgelöst" : "Started this article"}</small>{/if}</span></a></li>
+              {/each}
+            </ol>
+          </div>
+        {:else}
         <div class="prov">
           <h3>{story.items.length === 1 ? "Source" : `${story.items.length} reports`}</h3>
           {#each story.items as it}
@@ -347,6 +365,7 @@
           {/each}
           {#if story.meta?.hn && story.items[0]?.kind === "hackernews"}<a href={story.meta.hn} target="_blank" rel="noopener noreferrer" class="small">Discussion on Hacker News</a>{/if}
         </div>
+        {/if}
       </aside>
     </div>
   {/if}
@@ -356,14 +375,17 @@
   {#each list as b, i}
     {@const last = busy && i === list.length - 1}
     {#if b.t === "h"}{#if b.level === 2}<h2 class="art-h" class:caret={last} data-dig={i}>{b.s}</h2>{:else}<h3 class="art-h3" class:caret={last} data-dig={i}>{b.s}</h3>{/if}
-    {:else if b.t === "ul"}<ul class="art-list" class:caret={last}>{#each b.items as item}<li data-dig={i}>{#each item as r}{#if r.b}<b>{r.s}</b>{:else}{r.s}{/if}{/each}</li>{/each}</ul>
-    {:else if b.t === "quote"}<blockquote class:caret={last} data-dig={i}>{#each b.runs as r}{#if r.b}<b>{r.s}</b>{:else}{r.s}{/if}{/each}</blockquote>
+    {:else if b.t === "ul"}<ul class="art-list" class:caret={last}>{#each b.items as item}<li data-dig={i}>{@render rs(item)}</li>{/each}</ul>
+    {:else if b.t === "quote"}<blockquote class:caret={last} data-dig={i}>{@render rs(b.runs)}</blockquote>
+    {:else if b.t === "figure"}<FigureView figure={b.figure} {lang} pictures={art.pictures} oncite={cite} />
     {:else if b.t === "chart"}{#if b.chart && !(heroChart && b.chart.hero)}<ChartView chart={b.chart} {lang} />{/if}
     {:else if b.t === "chart-wait"}<div class="chart-wait pm-shimmer" aria-label="Claude is drawing a chart"></div>
-    {:else if b.t === "p"}<p class:caret={last} data-dig={i}>{#each b.runs as r}{#if r.b}<b>{r.s}</b>{:else}{r.s}{/if}{/each}</p>{/if}
+    {:else if b.t === "p"}<p class:caret={last} data-dig={i}>{@render rs(b.runs)}</p>{/if}
     {#if dig && dig.part === part && dig.i === i}{@render digPanel()}{/if}
   {/each}
 {/snippet}
+
+{#snippet rs(list: Run[])}{#each list as r}{#if r.c}{#each r.c as n}<button type="button" class="cite" onclick={() => cite(n)} title={art.sources.find(x => x.n === n)?.site ?? ""}>{n}</button>{/each}{:else if r.b}<b>{r.s}</b>{:else}{r.s}{/if}{/each}{/snippet}
 
 {#snippet digPanel()}
   {#if dig}
@@ -415,9 +437,7 @@
         <button type="button" aria-pressed={lang === "en"} onclick={() => { menuOpen = false; setLang("en"); }}>English</button>
         <button type="button" aria-pressed={lang === "de"} onclick={() => { menuOpen = false; setLang("de"); }}>Deutsch</button>
       </div>
-      <span class="lbl">Level</span>
-      <div class="level"><span>Simple</span><input type="range" style:--pct="{(level - 1) * 50}%" min="1" max="3" step="1" bind:value={level} onchange={() => { menuOpen = false; run(); }} disabled={mode === "orig"} aria-label="Reading level" /><span>Expert</span></div>
-      {#if mode === "orig"}<p class="hint">Language and level apply to your style; the original stays as published.</p>{/if}
+      {#if mode === "orig"}<p class="hint">The language applies to peppermint's article; the original stays as published.</p>{/if}
     {:else}
       <div class="notice flush"><b>Original only for now</b><span>Your style, the TL;DR and digging into a sentence switch on when the server has a Claude key: set <code>ANTHROPIC_API_KEY</code> and restart.</span></div>
     {/if}

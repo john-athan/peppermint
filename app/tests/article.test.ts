@@ -1,0 +1,78 @@
+// The article's format: head lines, citations, figure blocks. What Claude writes must reach the reader as blocks the
+// app draws, and anything broken must fall out quietly instead of showing as raw JSON.
+import { test, expect } from "bun:test";
+import { articleParts, blocks, runs } from "../client/lib/lens";
+import { hours, normalizeFigure } from "../shared/figure";
+import { withoutCharts } from "../shared/chart";
+
+test("head lines: sources, pictures and kicker are read, the body starts after them", () => {
+  const t = `@sources [{"n":1,"site":"Herald","title":"KITA signs","url":"https://x.test/a","kind":"feed","story":true}]\n@pictures []\n@kicker Explainer\n\nFirst paragraph [1].`;
+  const a = articleParts(t);
+  expect(a.sources[0].site).toBe("Herald");
+  expect(a.kicker).toBe("Explainer");
+  expect(a.body.trim()).toBe("First paragraph [1].");
+});
+
+test("head lines still streaming in show no body yet", () => {
+  expect(articleParts(`@sources [{"n":1,"site":"Her`).body).toBe("");
+  expect(articleParts(`@sources []\n@kick`).body).toBe("");
+});
+
+test("citations become runs of their own only in an article, and neighbours merge", () => {
+  expect(runs("A fact [3]. Another [2][5] and [4, 6].", true)).toEqual([
+    { s: "A fact" }, { s: "", c: [3] }, { s: ". Another" }, { s: "", c: [2, 5] }, { s: " and" }, { s: "", c: [4, 6] }, { s: "." },
+  ]);
+  expect(runs("Footnote [3] in an original.")).toEqual([{ s: "Footnote [3] in an original." }]);
+  expect(runs("**Bold [1]** rest", true)).toEqual([{ s: "Bold", b: true }, { s: "", c: [1] }, { s: " rest" }]);
+});
+
+test("figure blocks are drawn, broken ones are dropped, an open one waits", () => {
+  const ok = '```figure\n{"type": "units", "of": 610, "unit": "firms", "views": [{"label": "Ready", "n": 102}]}\n```';
+  const bad = '```figure\n{"type": "units", "of": 610}\n```';
+  const b = blocks("article", `Intro.\n\n${ok}\n\n${bad}\n\nMore.\n\n\`\`\`figure\n{"type": "ta`);
+  expect(b.map(x => x.t)).toEqual(["p", "figure", "p", "chart-wait"]);
+  expect(withoutCharts(`A\n\n${ok}\n\nB`)).toBe("A\n\nB");
+});
+
+test("timeline: durations in words, open spans, the axis spans at least a decade of hours", () => {
+  expect(hours("72h")).toBe(72);
+  expect(hours("2w")).toBe(336);
+  expect(hours("1y")).toBe(8760);
+  const r = normalizeFigure({ type: "timeline", axis: "duration", lanes: [{ label: "Maker", marks: [{ at: "24h", label: "24 h" }] }, { spans: [{ from: "72h", to: "1y", label: "wait", tone: "warn", size: 0.71, open: true }] }] });
+  expect("figure" in r).toBe(true);
+  if (!("figure" in r) || r.figure.type !== "timeline") return;
+  expect(r.figure.from).toBe(24);
+  expect(r.figure.to).toBe(8760);
+  expect(r.figure.lanes[1].spans[0]).toMatchObject({ open: true, tone: "warn", size: 0.71 });
+});
+
+test("units: a view larger than its whole, or a whole too large, is refused", () => {
+  expect("error" in normalizeFigure({ type: "units", of: 100, views: [{ n: 120 }] })).toBe(true);
+  expect("error" in normalizeFigure({ type: "units", of: 5000, views: [{ n: 1 }] })).toBe(true);
+  const r = normalizeFigure({ type: "units", of: 610, views: [{ label: "Polish", n: 471, of: 577 }] });
+  expect("figure" in r && r.figure.type === "units" && r.figure.views[0].of).toBe(577);
+});
+
+test("every kit form parses from the shape the prompt shows", () => {
+  const specs = [
+    { type: "change", from: "2030", to: "2040", unit: "%", rows: [{ label: "Bottles", a: 30, b: 65 }] },
+    { type: "flow", steps: [{ name: "Customer" }, { name: "Supplier" }, "Lab"], forward: ["asks", "orders"], back: ["documents", "report"] },
+    { type: "scale", unit: "km²", items: [{ label: "Hubble", value: 0.28 }, { label: "Roman", value: 28 }] },
+    { type: "table", columns: ["Ask", "Why"], rows: [["When does support end?", "Five years at least"]] },
+    { type: "quote", text: "“Practical support is essential.”", by: "Jeong Hui-cheol" },
+    { type: "photo", pic: 2, caption: "The plant" },
+    { type: "note", title: "What this means", text: "Ask earlier." },
+  ];
+  for (const s of specs) expect(normalizeFigure(s)).toHaveProperty("figure");
+  const q = normalizeFigure(specs[4]);
+  expect("figure" in q && q.figure.type === "quote" && q.figure.text).toBe("Practical support is essential.");
+  expect("error" in normalizeFigure({ type: "stat", value: 3 })).toBe(true);
+});
+
+test("slips in a figure are repaired: prose citations, trailing commas, a chart in a figure fence, @Kicker", () => {
+  const b = blocks("article", '```figure\n{"type":"units","of":10,"views":[{"n":6},],"cite":[1][2][3]}\n```\n\n```figure\n{"type":"map","data":{"Spanien":null}}\n```');
+  expect(b.map(x => x.t)).toEqual(["figure", "chart"]);
+  expect(b[0].t === "figure" && b[0].figure.cite).toEqual([1, 2, 3]);
+  expect(articleParts("@sources []\n@Erklärstück\n\nText").kicker).toBe("Erklärstück");
+  expect(articleParts("@sources []\n@pictures []\n\nText").kicker).toBe("");
+});

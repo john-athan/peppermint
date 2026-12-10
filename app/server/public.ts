@@ -253,7 +253,9 @@ export function newShareCode(): string {
 function lensHtml(text: string): string {
   const inline = (s: string) => { const p = s.split("**"); return p.length % 2 ? p.map((x, i) => i % 2 ? `<b>${esc(x)}</b>` : esc(x)).join("") : esc(s); };
   const out: string[] = [];
-  for (const chunk of text.replace(/```[\s\S]*?(```|$)/g, "").split(/\n{2,}/)) {
+  // an article's head lines (@sources, @kicker) and citation markers point into the app; the page drops them
+  const clean = text.replace(/```[\s\S]*?(```|$)/g, "").split("\n").filter(l => !/^@(sources|pictures|kicker) /.test(l)).join("\n").replace(/\s?\[\d{1,2}(?:\s*[,;]\s*\d{1,2})*\]/g, "");
+  for (const chunk of clean.split(/\n{2,}/)) {
     const lines = chunk.split("\n").map(l => l.trim()).filter(Boolean);
     let para: string[] = [], list: string[] = [];
     const flush = () => {
@@ -292,7 +294,7 @@ export function serveShared(req: Request, url: URL, origin: string, viewer: numb
   const lens = (l: string, level?: number) => (db.query(`SELECT text FROM lens_cache WHERE story_id = ? AND lens = ? AND lang = ? AND done = 1 ${level ? "AND level = ?" : ""} ORDER BY abs(level - ?) LIMIT 1`)
     .get(...(level ? [sh.story_id, l, lang, level, sh.level] : [sh.story_id, l, lang, sh.level])) as { text: string } | null)?.text ?? "";
   const lead = lens("tldr", sh.level) || lens("tldr") || lens("brief");
-  const story = lens("digest", sh.level) || lens("digest");
+  const story = lens("article", 2) || lens("digest", sh.level) || lens("digest");
   const items = db.query("SELECT i.title, i.url, s.name AS source FROM items i JOIN sources s ON s.id = i.source_id WHERE i.story_id = ? ORDER BY i.published_at").all(sh.story_id) as { title: string; url: string; source: string }[];
   const safe = (u: string) => /^https?:\/\//i.test(u) ? u : "";
   const desc = lead.replace(/```[\s\S]*?(```|$)/g, "").replace(/[#*>\-•]/g, "").replace(/\s+/g, " ").trim().slice(0, 200);

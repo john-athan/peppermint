@@ -15,7 +15,7 @@ import GEO from "../shared/geo.gen.json";
 import { normalizeEmblem } from "../shared/emblem";
 import { applySignal, buildEdition, feedPage, rules, scoreStories, SIGNAL_KINDS, slotNow } from "./palate";
 import { shortStory, standIn, unreadable } from "./material";
-import { adoptLang, BRIEF_MAX, cachedBrief, DEFAULT_STYLE, readerBrief, lensStream, originalText, readingLang, readingStyle, warmBriefs } from "./lens";
+import { adoptLang, BRIEF_MAX, cachedBrief, readerBrief, lensStream, originalText, readingLang, warmBriefs } from "./lens";
 import { hasLLM, LENSES } from "./llm";
 import { tagPending, tagsOf } from "./tag";
 import * as briefing from "./briefing";
@@ -594,7 +594,7 @@ route("GET", "/api/palate", ({ owner }) => {
     own: ownTopics(owner!),
     others: aff.filter(a => a.kind !== "topic").slice(0, 16), rules: rules(owner!), count,
     signals: signals.map(s => ({ kind: s.kind, value: s.value, at: s.at, title: s.tags && json<any>(s.tags, {}).lang !== "en" ? (s.title_en || s.title) : s.title })),
-    settings: { budget: setting(owner!, "budget", 12), threshold: setting(owner!, "threshold", 0.55), lang: readingLang(owner!), style: readingStyle(owner!), brief: readerBrief(owner!), images: setting(owner!, "images", true), briefing: setting(owner!, "briefing", true), briefing_email: setting(owner!, "briefing_email", "") },
+    settings: { budget: setting(owner!, "budget", 12), threshold: setting(owner!, "threshold", 0.55), lang: readingLang(owner!), brief: readerBrief(owner!), images: setting(owner!, "images", true), briefing: setting(owner!, "briefing", true), briefing_email: setting(owner!, "briefing_email", "") },
     // the latest briefing, so the email card can offer "send today's" and show why the last email failed
     briefing: (b => b ? { day: b.day, error: b.error } : null)(briefing.latest(owner!)),
   });
@@ -629,10 +629,9 @@ route("PUT", "/api/settings", async ({ req, owner }) => {
     if (e && !validAddress(e)) return err(400, "That does not look like an email address.");
     setSetting(owner!, "briefing_email", e);
   }
-  // language and style of the briefs: old briefs no longer fit, so they are written again
-  const restyle = ("lang" in b && (b.lang === "en" || b.lang === "de") && b.lang !== readingLang(owner!)) || ("style" in b && String(b.style ?? "").trim().slice(0, 300) !== readingStyle(owner!));
+  // the language of the briefs: old briefs no longer fit, so they are written again
+  const restyle = "lang" in b && (b.lang === "en" || b.lang === "de") && b.lang !== readingLang(owner!);
   if ("lang" in b && (b.lang === "en" || b.lang === "de")) setSetting(owner!, "lang", b.lang);
-  if ("style" in b) setSetting(owner!, "style", String(b.style ?? "").trim().slice(0, 300) || DEFAULT_STYLE);
   // what the account reads for decides Claude's judgement: a changed brief is judged again on the next tick
   if ("brief" in b) { setSetting(owner!, "brief", String(b.brief ?? "").trim().slice(0, BRIEF_MAX)); rejudge(owner!, { week: true }); }
   if (restyle) {

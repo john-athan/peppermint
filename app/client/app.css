@@ -257,11 +257,6 @@ h1, h2, h3, h4 { font-family: var(--font-display); text-wrap: balance; margin: 0
 .reader-head h1 { font: 850 25px/1.18 var(--font-display); letter-spacing: -.02em; }
 .reader-head .orig { font-size: 13px; color: var(--muted); font-style: italic; }
 .style-row { display: grid; grid-template-columns: auto 1fr; gap: 9px 12px; align-items: center; font-size: 12.5px; color: var(--muted); font-weight: 650; padding: 12px 18px 4px; }
-.level { display: flex; align-items: center; gap: 10px; font-size: 12px; }
-.level input { flex: 1; appearance: none; -webkit-appearance: none; height: 6px; border-radius: 99px; margin: 10px 0; background: linear-gradient(to right, var(--mint) var(--pct, 50%), var(--surface-3) var(--pct, 50%)); cursor: pointer; }
-.level input::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%; background: var(--mint); border: 3px solid var(--surface); box-shadow: 0 1px 4px rgb(0 0 0 / .25); }
-.level input::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--mint); border: 3px solid var(--surface); box-shadow: 0 1px 4px rgb(0 0 0 / .25); }
-.level input:disabled { opacity: .4; cursor: default; }
 .stream { padding: 14px 18px; font-size: 17px; line-height: 1.6; min-height: 140px; max-width: 66ch; overflow-wrap: anywhere; }
 .stream p { margin: 0 0 12px; }
 .stream ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
@@ -299,7 +294,7 @@ button.sse-badge { border: 0; cursor: pointer; }
 .tune-row button { flex: 1; }
 @media (min-width: 900px) {
   .reader { grid-template-columns: minmax(0, 1fr) 320px; column-gap: 18px; padding-right: 18px; }
-  .reader .aside { padding: 64px 0 24px; position: sticky; top: 0; align-self: start; }
+  .reader .aside { padding: 64px 0 24px; position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; scrollbar-width: thin; }
   .reader-head h1 { font-size: 32px; }
 }
 
@@ -1580,3 +1575,96 @@ span.opt { cursor: default; }
 .own-add { display: flex; gap: 8px; align-items: center; }
 .own-add input { flex: 1; min-width: 0; font: 14px var(--font-body); color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: 12px; padding: 8px 11px; }
 .own-add input:focus { outline: 2px solid var(--mint); outline-offset: 0; border-color: transparent; }
+
+/* ---------- article: kicker, citations, figures (components/Figure.svelte, server/article.ts) ---------- */
+.kicker { font: 800 12px var(--font-display); letter-spacing: .09em; text-transform: uppercase; color: var(--mint); margin: 0 0 -2px; animation: pm-fade .5s ease both; }
+.cite { all: unset; cursor: pointer; display: inline-block; min-width: 1.35em; padding: 0 .3em; margin-left: 2px; border-radius: 6px; background: var(--mint-soft); color: var(--mint); font: 760 .62em/1.55 var(--font-body); text-align: center; vertical-align: .42em; font-variant-numeric: tabular-nums; }
+.cite + .cite { margin-left: 2px; }
+.cite:hover, .cite:focus-visible { background: var(--mint); color: var(--on-mint); }
+.fig { margin: 26px 0 28px; padding: 18px 18px 14px; border-radius: 20px; background: var(--surface); box-shadow: 0 0 0 1px var(--rule); font-size: 13px; line-height: 1.45; overflow: hidden; }
+.fig h4 { font: 820 17px/1.25 var(--font-display); letter-spacing: -.01em; margin: 0 0 14px; color: var(--ink); }
+.fig h4:has(+ .fig-sub) { margin-bottom: 3px; }
+.fig .fig-sub { font-size: 13.5px; color: var(--muted); margin: 0 0 14px; }
+.fig svg { display: block; overflow: visible; max-width: 100%; height: auto; font-family: var(--font-body); }
+.fig .fig-foot { margin: 12px 0 0; font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.fig .fig-foot .cite, .fig-quote figcaption .cite { font-size: 10.5px; vertical-align: 1px; }
+.fig .fig-replay { min-height: 0; font-size: 12px; margin-left: auto; }
+.fig .fig-seg { margin: 0 0 14px; flex-wrap: wrap; }
+.fig .fig-scroll { overflow-x: auto; margin: 0 -4px; }
+.fig .tl-grid line { stroke: var(--rule); stroke-width: 1; }
+.fig .tl-rail { stroke: var(--rule); stroke-width: 2; }
+.fig .tl-tick { stroke: var(--rule); stroke-width: 1; }
+.fig .tl-lane { font: 780 13px var(--font-display); fill: var(--ink); }
+.fig .tl-mark { opacity: 0; transform-box: fill-box; transition: opacity .35s ease; }
+.fig .tl-mark.on, .fig:not(.shown) .tl-mark { opacity: 1; }
+.fig .tl-ml { font-weight: 800; font-size: 13px; }
+.fig .tl-ms { font-size: 11.5px; fill: var(--muted); }
+.fig .tl-sl { font-size: 12.5px; font-weight: 720; opacity: 0; transition: opacity .5s ease; }
+.fig .tl-sl.on, .fig:not(.shown) .tl-sl { opacity: 1; }
+.fig .tl-sl.in { font-size: 13px; font-weight: 780; }
+.fig .tl-now line { stroke: var(--lilac-deep); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.fig .tl-now text { font-size: 11px; font-weight: 750; fill: var(--lilac-deep); }
+.fig .tl-head { stroke: var(--ink); stroke-width: 1.5; opacity: .45; }
+.fig .tl-axis text, .fig .ch-tick { font-size: 11.5px; fill: var(--muted); }
+.fig .un-wrap { display: flex; gap: 22px; align-items: center; }
+.fig .un-wrap.narrow { flex-direction: column; align-items: stretch; gap: 12px; }
+.fig .un-dot { fill: var(--surface-3); transition: fill .35s ease var(--d, 0ms); }
+.fig .un-dot.on { fill: var(--on); }
+.fig .un-dot.na { fill: none; stroke: var(--rule); stroke-width: 1; }
+.fig .un-read { display: grid; gap: 2px; align-content: center; min-width: 0; }
+.fig .un-read b { font: 850 44px/1 var(--font-display); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.fig .un-of { font-size: 13px; color: var(--muted); font-weight: 650; }
+.fig .un-read p { margin: 8px 0 0; font-size: 14px; color: var(--ink); line-height: 1.4; }
+.fig .un-pct { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; margin-top: 6px; }
+.fig .ch-key circle { fill: var(--surface); stroke: var(--mint); stroke-width: 2.5; }
+.fig .ch-key circle.b, .fig .ch-b { fill: var(--mint); stroke: none; }
+.fig .ch-key text { font-size: 12px; fill: var(--muted); font-weight: 650; }
+.fig .ch-grid { stroke: var(--rule); }
+.fig .ch-label { font-size: 13px; fill: var(--ink); font-weight: 600; }
+.fig .ch-line { stroke: var(--mint); stroke-width: 3; stroke-linecap: round; }
+.fig .ch-a { fill: var(--surface); stroke: var(--mint); stroke-width: 2.5; }
+.fig .ch-v { font-size: 12.5px; font-weight: 800; fill: var(--mint); opacity: 0; transition: opacity .3s; }
+.fig .ch-v.on, .fig:not(.shown) .ch-v { opacity: 1; }
+.fig .ch-va { font-size: 12px; fill: var(--muted); font-weight: 650; }
+.fig .fl-step rect { fill: var(--surface-2); stroke: var(--rule); }
+.fig .fl-name { font: 800 13.5px var(--font-display); fill: var(--ink); }
+.fig .fl-sub { font-size: 11.5px; fill: var(--muted); }
+.fig .fl-fw { stroke: var(--mint); stroke-width: 2; }
+.fig .fl-bk { stroke: var(--lilac-deep); stroke-width: 2; }
+.fig .fl-l { font-size: 12px; font-weight: 700; }
+.fig .fl-l.fw { fill: var(--mint); }
+.fig .fl-l.bk { fill: var(--lilac-deep); }
+.fig .fl-pkt rect { fill: var(--surface); stroke: var(--mint); stroke-width: 1.8; }
+.fig .fl-pkt path { stroke: var(--mint); stroke-width: 1.3; }
+.fig .fl-pkt.back rect, .fig .fl-pkt.back path { stroke: var(--lilac-deep); }
+.fig .sc-box { fill: color-mix(in srgb, var(--mint) 22%, transparent); stroke: var(--mint); stroke-width: 1.5; }
+.fig .sc-box.first { fill: var(--surface-3); stroke: var(--rule); }
+.fig .sc-v { font: 820 14px var(--font-display); fill: var(--ink); }
+.fig .sc-l { font-size: 12.5px; fill: var(--ink); font-weight: 600; }
+.fig .sc-s { font-size: 11.5px; fill: var(--muted); }
+.fig .sc-v, .fig .sc-l, .fig .sc-s { opacity: 0; transition: opacity .4s; }
+.fig .sc-v.on, .fig .sc-l.on, .fig .sc-s.on, .fig:not(.shown) :is(.sc-v, .sc-l, .sc-s) { opacity: 1; }
+.fig-table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.4; }
+.fig-table th, .fig-table td { text-align: left; vertical-align: top; padding: 10px 12px 10px 0; border-top: 1px solid var(--rule); }
+.fig-table thead th { border-top: 0; font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 750; padding-top: 0; }
+.fig-table tbody th { font-weight: 720; color: var(--ink); min-width: 9em; }
+.fig-quote { background: none; box-shadow: none; padding: 4px 0 4px 4px; border-radius: 0; }
+.fig-quote blockquote { margin: 0; font: 760 22px/1.32 var(--font-display); letter-spacing: -.012em; color: var(--ink); text-indent: -.42em; }
+.fig-quote blockquote::before { content: "“"; color: var(--mint); }
+.fig-quote blockquote::after { content: "”"; color: var(--mint); }
+.fig-quote figcaption { margin-top: 10px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.fig-note { background: var(--mint-soft); box-shadow: none; border-radius: 0 16px 16px 0; border-left: 4px solid var(--mint); display: grid; gap: 6px; font-size: 15.5px; line-height: 1.5; }
+.fig-note b { font: 800 14px var(--font-display); color: var(--mint); }
+.fig-note p { margin: 0; }
+.fig-photo { padding: 0; background: none; box-shadow: none; border-radius: 0; }
+.fig-photo .fig-photo-box { aspect-ratio: var(--ar, 1.5); max-height: 70vh; border-radius: 16px; overflow: hidden; }
+.fig-photo .fig-photo-box .pic { width: 100%; height: 100%; }
+.fig-photo figcaption { margin-top: 8px; font-size: 13px; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
+.fig-photo figcaption small { font: 600 11px var(--font-mono); }
+.prov ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; counter-reset: none; }
+.prov ol a.it { grid-template-columns: 22px 1fr; }
+.prov .num { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: var(--mint-soft); color: var(--mint); font: 760 11px var(--font-body); font-variant-numeric: tabular-nums; }
+.prov .trig { display: block; color: var(--lilac-deep); font-size: 11px; font-weight: 700; margin-top: 1px; }
+.prov li.flash { animation: pm-flash 1.6s ease; border-radius: 10px; }
+@keyframes pm-flash { 0%, 40% { background: var(--mint-soft); box-shadow: 0 0 0 6px var(--mint-soft); } 100% { background: transparent; box-shadow: 0 0 0 6px transparent; } }
+@media (prefers-reduced-motion: reduce) { .fig .un-dot { transition: none; } .prov li.flash { animation: none; background: var(--mint-soft); } }

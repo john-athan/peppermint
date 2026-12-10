@@ -77,7 +77,7 @@ test("loading states use <Skeleton> and <Loading>", () => {
 });
 
 test("icons come from lib/icons.ts; only components that draw data write their own <svg>", () => {
-  expect(hits(svelte, /<svg\b/, ["client/components/Chart.svelte", "client/pages/Sources.svelte"])).toEqual([]);
+  expect(hits(svelte, /<svg\b/, ["client/components/Chart.svelte", "client/components/Figure.svelte", "client/pages/Sources.svelte"])).toEqual([]);
 });
 
 test("the shapes in shared/types.ts are declared nowhere else", () => {

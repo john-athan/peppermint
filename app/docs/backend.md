@@ -10,7 +10,7 @@ The backend does five things in a pipeline, and four more on request:
 2. **Atomize:** tag each item with language, English title, topics, people, orgs, places, facts, an opinion flag and an emblem (motif, mood, a word; `shared/emblem.ts` draws it on cards without a picture, and falls back to the topic when the tagger gave none).
 3. **Cluster:** merge items about the same event into one story.
 4. **Score:** rank stories against the palate (the user's taste model) and build an edition of about 12 stories per slot.
-5. **Steep:** on demand, rewrite one story into a lens (TL;DR, the retelling in your style, translation) in the chosen language and level, streamed live.
+5. **Steep:** on demand, write one story into a lens (TL;DR, the article, translation) in the reader's language, streamed live. The article reads more than the report, cites its sources and draws figures from a fixed kit (`server/article.ts`, `shared/figure.ts`); there is no per-reader style or level.
 6. **Listen:** write the edition as a spoken script; the browser's voices read it.
 7. **Studio:** keep drafts, stream suggestions and previews of a draft in other forms.
 8. **Search:** find stories in everything you follow while you type (FTS5, bm25, trigram fallback).
@@ -45,6 +45,7 @@ One process does all of it. A single user is the target, but every row carries `
 | Streams | `server/steep.ts` | one generation per key, shared by waiters, cached, resumable |
 | Palate | `server/palate.ts` | scoring, signals, edition build, slots |
 | Lenses | `server/lens.ts` | story material, lens cache |
+| Article | `server/article.ts` | the reader's article: research (other reports, Wikipedia), numbered sources, the writing rule with the figure kit |
 | Listen | `server/listen.ts` | episode script (Claude or local), cached per edition and language |
 | Studio | `server/studio.ts` | drafts, block validation, suggestions, previews, quote picker |
 | Search | `server/search.ts` | story search over the `search` and `search_tri` indexes, snippets |
@@ -298,7 +299,7 @@ JSON over `/api/*`, SSE where marked. Cookie session (`__Host-peppermint`, Secur
 |---|---|
 | Accounts | the module's routes, answered before the app's own: `/auth/*`, `/account`, `/passkeys`, `/sessions`, `/members` (`docs/accounts.md`) |
 | Edition | `GET /edition`, `GET /edition/cut`, `GET /harvest` (SSE progress), `POST /edition/rebuild` |
-| Stories | `GET /stories/:id`, `GET /stories/:id/original`, `GET /stories/:id/lens/:lens?lang&level` (SSE; lenses `brief`, `tldr`, `digest`, `translate`, `audio`, `video`, `discussion`, `update`), `GET /stories/:id/dig?k&s&q` (SSE; digging into sentence `s`: `k` is `true`, `data`, `who`, `explain` or `ask` with question `q`) |
+| Stories | `GET /stories/:id`, `GET /stories/:id/original`, `GET /stories/:id/lens/:lens?lang&level` (SSE; lenses `brief`, `tldr`, `article` (the reader's article: researched, cited, with figures; `level` is ignored), `digest` (older retelling, still read by share pages), `translate`, `audio`, `video`, `discussion`, `update`), `GET /stories/:id/dig?k&s&q` (SSE; digging into sentence `s`: `k` is `true`, `data`, `who`, `explain` or `ask` with question `q`) |
 | Reading list | `GET /list` (saved stories; saving is the `pin` signal, removing `unpin`) |
 | History | `GET /history`, `GET /history/export` (JSON download), `DELETE /history` (signals only; palate weights stay) |
 | Creators | `GET /creators?kind=podcast|youtube&q` (Apple's podcast directory, YouTube's channel search or a pasted link/@handle; no account) |

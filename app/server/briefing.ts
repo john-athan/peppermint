@@ -3,7 +3,7 @@
 // address (through the mail server on the same machine, see mail.ts).
 import type { Card } from "../shared/types";
 import { db, json, now, setting } from "./db";
-import { palateNote, readingLang, readingStyle, storyMaterial } from "./lens";
+import { HOUSE_STYLE, palateNote, readingLang, storyMaterial } from "./lens";
 import { CHART_RULE, hasLLM, streamText } from "./llm";
 import { slotNow } from "./palate";
 import { mailPicture } from "./media";
@@ -25,7 +25,7 @@ export function latest(owner: number, day?: string): Briefing | null {
 }
 
 const SYSTEM = (style: string, lang: string, interests: string) => `You write one reader's morning briefing: the one short read they take with their coffee.
-Write in ${lang === "de" ? "German" : "English"}, in their style: ${style}
+Write in ${lang === "de" ? "German" : "English"}, in this voice: ${style}
 ${interests}
 Format, a small markdown subset:
 - First line: one sentence that sums up the morning. No greeting.
@@ -48,7 +48,7 @@ export async function compose(owner: number, cards: Card[]): Promise<Briefing | 
     return `[${i + 1}]${c.update ? " FOLLOWED, new reports since last read" : ""}${!c.update && c.news ? ` KNOWN SUBJECT, new: ${c.news}` : ""} ${c.title}\nSources: ${c.sources.map(s => s.name).join(", ")}\n${c.brief || c.summary || ""}\n${m ? `${m.atoms}\n${m.text.slice(0, 1500)}` : ""}`;
   }).join("\n\n---\n\n");
   let text = "";
-  for await (const t of streamText(SYSTEM(readingStyle(owner), readingLang(owner), palateNote(owner)), material, { effort: "low", maxTokens: 6000 })) text += t;
+  for await (const t of streamText(SYSTEM(HOUSE_STYLE, readingLang(owner), palateNote(owner)), material, { effort: "low", maxTokens: 6000 })) text += t;
   text = text.trim();
   if (!text) return null;
   const { day } = slotNow();

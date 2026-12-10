@@ -152,18 +152,19 @@ export function describe(c: Chart, lang: string): string {
 
 /* ---------- charts inside text ---------- */
 
-const FENCE = /```chart[ \t]*\n([\s\S]*?)\n```/g;
-/** Splits text into prose and chart blocks; an unclosed fence at the end (still streaming) is reported as `open`. */
-export function splitCharts(text: string): { parts: ({ text: string } | { chart: string })[]; open: boolean } {
-  const parts: ({ text: string } | { chart: string })[] = [];
+const FENCE = /```(chart|figure)[ \t]*\n([\s\S]*?)\n```/g;
+/** Splits text into prose, chart blocks and figure blocks (shared/figure.ts); an unclosed fence at the end (still
+ *  streaming) is reported as `open`. */
+export function splitCharts(text: string): { parts: ({ text: string } | { chart: string } | { figure: string })[]; open: boolean } {
+  const parts: ({ text: string } | { chart: string } | { figure: string })[] = [];
   let last = 0;
   for (const m of text.matchAll(FENCE)) {
     if (m.index! > last) parts.push({ text: text.slice(last, m.index) });
-    parts.push({ chart: m[1] });
+    parts.push(m[1] === "figure" ? { figure: m[2] } : { chart: m[2] });
     last = m.index! + m[0].length;
   }
   let rest = text.slice(last), open = false;
-  const start = rest.indexOf("```chart");
+  const start = rest.search(/```(chart|figure)/);
   if (start !== -1) { open = true; rest = rest.slice(0, start); }
   if (rest) parts.push({ text: rest });
   return { parts, open };

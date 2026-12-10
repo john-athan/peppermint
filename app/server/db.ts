@@ -238,6 +238,14 @@ const MIGRATIONS: string[] = [
   // 23: what a kept story adds to a subject the reader already knows (server/judge.ts), shown on its card, leading
   // its brief and its part of the briefing; NULL for a story on a subject that is new to the reader
   `ALTER TABLE judged ADD COLUMN news TEXT;`,
+  // 24: no per-reader writing style any more (each article is written once, as well as it can be): a style the reader
+  // wrote is kept as the last lines of their brief, where it still tells Claude what to look for
+  `INSERT INTO settings (owner_id, key, value)
+     SELECT s.owner_id, 'brief', json_quote(trim(coalesce(json_extract(b.value, '$'), '') || char(10) || char(10) || 'How I like it written: ' || json_extract(s.value, '$'), ' ' || char(10)))
+     FROM settings s LEFT JOIN settings b ON b.owner_id = s.owner_id AND b.key = 'brief'
+     WHERE s.key = 'style' AND trim(json_extract(s.value, '$')) NOT IN ('', 'Direct and concrete, plain words, no filler, the numbers that matter.')
+     ON CONFLICT(owner_id, key) DO UPDATE SET value = excluded.value;
+   DELETE FROM settings WHERE key = 'style';`,
 ];
 
 db.exec("CREATE TABLE IF NOT EXISTS schema_version (v INTEGER NOT NULL)");

@@ -9,6 +9,7 @@ import { mailPicture } from "./media";
 import { updateMaterial } from "./follow";
 import { newsOf } from "./judge";
 import { discussionFor, discussionMaterial } from "./discussion";
+import { writeArticle } from "./article";
 import { briefWorthy, itemGrade, markUnreadable, needsResearch, readableGrade, research, researchMany, shortStory, storyUnreadable } from "./material";
 
 
@@ -48,11 +49,12 @@ export function palateNote(owner: number) {
 }
 /** What this account reads for, in the reader's words: private (unlike the profile's bio, which the public page shows),
  *  and the first thing Claude weighs when it judges, briefs and writes the briefing. */
-export const BRIEF_MAX = 2000;
+export const BRIEF_MAX = 2400;
 export const readerBrief = (owner: number) => setting<string>(owner, "brief", "").trim();
 
-export const DEFAULT_STYLE = "Direct and concrete, plain words, no filler, the numbers that matter.";
-export const readingStyle = (owner: number) => setting<string>(owner, "style", DEFAULT_STYLE);
+/** How peppermint writes, for every reader alike: one voice, written once as well as it can be (there is no per-reader
+ *  style or level any more; a reader's settings would only get in the way of the best piece). */
+export const HOUSE_STYLE = "Direct and concrete, plain words, no filler, the numbers that matter.";
 export const readingLang = (owner: number) => setting<"en" | "de">(owner, "lang", "en");
 /** Until the reader picks a language, it is the browser's: German there means German briefs from the first harvest. */
 export function adoptLang(owner: number, acceptLanguage: string | null) {
@@ -96,6 +98,13 @@ export function lensStream(owner: number, storyId: number, req: LensReq, lastEve
       if (storyUnreadable(storyId)) { yield { end: { material: "none" } }; return; }
       // short after research: the card keeps the tagger's summary; no model call, nothing cached
       if (req.lens === "brief" && !briefWorthy(storyId)) { yield { end: { material: "short" } }; return; }
+      // the article researches, cites and draws: its own writer (server/article.ts)
+      if (req.lens === "article") {
+        let empty = false;
+        yield* writeArticle(owner, storyId, req.lang, src => thinGuard(src, () => { empty = true; markUnreadable(storyId); }));
+        if (empty) yield { end: { material: "none" } };
+        return;
+      }
       const m: ReturnType<typeof storyMaterial> & { extra?: string } = storyMaterial(storyId);
       // a video gets told what it may show: the article's figures by caption, the portraits by name, the photo
       // an update compares: what the reader knew, then the new reports in full
@@ -131,10 +140,11 @@ export function lensStream(owner: number, storyId: number, req: LensReq, lastEve
       let empty = false;
       const news = newsOf(owner, storyId);
       const known = news ? ` The reader already knows the basics of this subject; do not explain them again. Lead with what is new: ${news}.` : "";
-      yield* thinGuard(streamLens(req, m, `${palateNote(owner)} How the reader likes to read: ${readingStyle(owner)}${known}`, images), () => { empty = true; markUnreadable(storyId); });
+      yield* thinGuard(streamLens(req, m, `${palateNote(owner)} How to write: ${HOUSE_STYLE}${known}`, images), () => { empty = true; markUnreadable(storyId); });
       if (empty) yield { end: { material: "none" } };
     },
-    save: (text, model) => db.query("INSERT OR REPLACE INTO lens_cache (story_id, lens, lang, level, text, done, model, created_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)").run(storyId, req.lens, req.lang, req.level, text, model, now()),
+    // an article that ended in its head lines (nothing to write about) is not kept
+    save: (text, model) => req.lens === "article" && !text.split("\n").some(l => l.trim() && !l.startsWith("@")) ? undefined : db.query("INSERT OR REPLACE INTO lens_cache (story_id, lens, lang, level, text, done, model, created_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)").run(storyId, req.lens, req.lang, req.level, text, model, now()),
   });
 }
 

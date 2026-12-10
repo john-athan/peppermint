@@ -12,7 +12,7 @@
   import ProposalCard from "../components/ProposalCard.svelte";
   import { agent, watchAgent, openProposals, submit } from "../lib/agent.svelte";
 
-  type P = { topics: { name: string; n: number; weight: number }[]; own: string[]; others: { kind: string; name: string; weight: number }[]; rules: { id: number; action: string; kind: string; value: string }[]; count: number; signals: { kind: string; value: number; at: number; title: string | null }[]; settings: { budget: number; threshold: number; lang: "en" | "de"; style: string; brief: string; images: boolean; briefing: boolean; briefing_email: string }; briefing: { day: string; error: string | null } | null };
+  type P = { topics: { name: string; n: number; weight: number }[]; own: string[]; others: { kind: string; name: string; weight: number }[]; rules: { id: number; action: string; kind: string; value: string }[]; count: number; signals: { kind: string; value: number; at: number; title: string | null }[]; settings: { budget: number; threshold: number; lang: "en" | "de"; brief: string; images: boolean; briefing: boolean; briefing_email: string }; briefing: { day: string; error: string | null } | null };
   let p = $state<P | null>(null), sel = $state(0), ruleOpen = $state(false), newTopic = $state(""), adding = $state(false);
   let ra = $state("never"), rk = $state("topic"), rv = $state(""), vals = $state<string[]>([]);
   let duel = $state<{ id: number; title: string; topic: string; source: string }[] | null>(null), won = $state<number | null>(null), duels = $state(0);
@@ -92,19 +92,17 @@
     if (!p) return; p.settings[key] = v; clearTimeout(knobT);
     knobT = setTimeout(async () => { await api("/api/settings", { method: "PUT", json: { [key]: v } }); await api("/api/edition/rebuild", { method: "POST" }); app.edition = (await api("/api/edition")).edition; toast("This harvest is rebuilt with the new setting."); }, 400);
   }
-  // briefs on Today: language and how you like to read; changing either has Claude write them again
-  let styleT: any;
+  // briefs on Today: their language; changing it has Claude write them again
   async function pictures(on: boolean) {
     p!.settings.images = on;
     await api("/api/settings", { method: "PUT", json: { images: on } });
     app.edition = (await api("/api/edition")).edition;
     toast(on ? "Pictures are back." : "Pictures are off: a calmer Today.");
   }
-  async function reading(key: "lang" | "style", v: string) {
-    if (!p) return; (p.settings as any)[key] = v;
-    if (key === "lang") app.lang = v as "en" | "de";
-    clearTimeout(styleT);
-    styleT = setTimeout(async () => { await api("/api/settings", { method: "PUT", json: { [key]: v } }); app.edition = (await api("/api/edition")).edition; toast(app.llm ? "Briefs are being written again in the new style." : "Saved. Briefs need Claude on the server."); }, key === "style" ? 900 : 0);
+  async function reading(key: "lang", v: "en" | "de") {
+    if (!p) return; p.settings.lang = v; app.lang = v;
+    await api("/api/settings", { method: "PUT", json: { [key]: v } }); app.edition = (await api("/api/edition")).edition;
+    toast(app.llm ? "Briefs are being written again in the new language." : "Saved. Briefs need Claude on the server.");
   }
   let briefT: any;
   function saveBrief(v: string) {
@@ -151,7 +149,7 @@
       <section class="pal-sec">
         <div class="group-label">What you read for</div>
         <div class="knobs">
-          <label>Claude picks your stories by this first. Only you and Claude see it.<textarea rows="7" maxlength="2000" placeholder="I follow Munich's local politics and how software is built. Skip celebrities and sport." value={p.settings.brief} oninput={(e) => saveBrief(e.currentTarget.value)}></textarea></label>
+          <label>Claude picks your stories by this first. Only you and Claude see it.<textarea rows="7" maxlength="2400" placeholder="I follow Munich's local politics and how software is built. Skip celebrities and sport." value={p.settings.brief} oninput={(e) => saveBrief(e.currentTarget.value)}></textarea></label>
         </div>
       </section>
       <section class="pal-sec">
@@ -246,7 +244,6 @@
             <button type="button" aria-pressed={p.settings.lang === "en"} onclick={() => reading("lang", "en")}>English</button>
             <button type="button" aria-pressed={p.settings.lang === "de"} onclick={() => reading("lang", "de")}>Deutsch</button>
           </div>
-          <label>How you like to read<textarea rows="2" maxlength="300" value={p.settings.style} oninput={(e) => reading("style", e.currentTarget.value)}></textarea></label>
           <label class="switch-row">Pictures on cards and in the reader<input type="checkbox" role="switch" checked={p.settings.images} onchange={(e) => pictures(e.currentTarget.checked)} /></label>
         </div>
       </section>
