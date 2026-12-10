@@ -5,7 +5,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+// $CHROME first: the installed Chrome app, run headless, blocks opening Chrome on macOS.
+const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
 /** Always muted: tests play speech, and a headless browser would otherwise play it through the speakers.
  * `gpu: true` keeps the graphics chip and turns on WebGPU (for the natural voice); otherwise rendering is software only. */
