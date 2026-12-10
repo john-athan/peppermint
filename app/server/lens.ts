@@ -80,6 +80,22 @@ export async function warmBriefs(owner: number, storyIds: number[]) {
   }
 }
 
+// Articles written ahead: the top of each edition, so opening a story finds its article ready. They run in the
+// background lane (a reader opening one joins the same run); one that failed waits half an hour before another try.
+export const WARM_ARTICLES = 4;
+const warming = new Set<number>(), warmTried = new Map<number, number>();
+export async function warmArticles(owner: number, storyIds: number[]) {
+  if (!hasLLM()) return;
+  const lang = readingLang(owner);
+  for (const id of storyIds.slice(0, WARM_ARTICLES)) {
+    if (warming.has(id) || Date.now() - (warmTried.get(id) ?? 0) < 30 * 60_000) continue;
+    if (shortStory(id) || storyUnreadable(id) || db.query("SELECT 1 FROM lens_cache WHERE story_id = ? AND lens = 'article' AND lang = ? AND done = 1").get(id, lang)) continue;
+    warming.add(id); warmTried.set(id, Date.now());
+    const r = lensStream(owner, id, { lens: "article", lang, level: 2 }, -1, new AbortController().signal).getReader();
+    try { for (;;) { const { done } = await r.read(); if (done) break; } } catch { /* tried again later */ } finally { warming.delete(id); }
+  }
+}
+
 /** Original text needs no model when the reader wants the source language. */
 export function originalText(storyId: number) {
   const m = storyMaterial(storyId);
@@ -101,7 +117,7 @@ export function lensStream(owner: number, storyId: number, req: LensReq, lastEve
       // the article researches, cites and draws: its own writer (server/article.ts)
       if (req.lens === "article") {
         let empty = false;
-        yield* writeArticle(owner, storyId, req.lang, src => thinGuard(src, () => { empty = true; markUnreadable(storyId); }));
+        yield* writeArticle(owner, storyId, req.lang, src => thinGuard(src, () => { empty = true; markUnreadable(storyId); }), warming.has(storyId));
         if (empty) yield { end: { material: "none" } };
         return;
       }

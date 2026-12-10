@@ -15,7 +15,7 @@ import GEO from "../shared/geo.gen.json";
 import { normalizeEmblem } from "../shared/emblem";
 import { applySignal, buildEdition, feedPage, rules, scoreStories, SIGNAL_KINDS, slotNow } from "./palate";
 import { shortStory, standIn, unreadable } from "./material";
-import { adoptLang, BRIEF_MAX, cachedBrief, readerBrief, lensStream, originalText, readingLang, warmBriefs } from "./lens";
+import { adoptLang, BRIEF_MAX, cachedBrief, readerBrief, lensStream, originalText, readingLang, warmArticles, warmBriefs } from "./lens";
 import { hasLLM, LENSES } from "./llm";
 import { tagPending, tagsOf } from "./tag";
 import * as briefing from "./briefing";
@@ -945,7 +945,8 @@ async function tick() {
       // Claude orders the new candidates in the background; the edition follows its order once it has one
       if (judgeDue(u.owner_id)) judge(u.owner_id).then(ok => { if (ok) buildEdition(u.owner_id); }).catch(() => {});
       const ed = buildEdition(u.owner_id);
-      warmBriefs(u.owner_id, editionStoryIds(ed.id)).catch(() => {});
+      // briefs first (every card needs one), then the articles of the top stories
+      warmBriefs(u.owner_id, editionStoryIds(ed.id)).then(() => warmArticles(u.owner_id, editionStoryIds(ed.id))).catch(() => {});
       warmDiscussions(editionStoryIds(ed.id)).catch(() => {});
       queueImages(u.owner_id).catch(() => {});
       refreshBodies(u.owner_id).catch(() => {});

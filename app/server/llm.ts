@@ -224,8 +224,9 @@ What the reader cares about: ${palateNote}`;
 }
 
 /** One streamed answer (Sonnet unless `model` says otherwise), on whichever backend is configured. The stable system prompt goes first so it caches. */
-export async function* streamText(system: string, user: string, { effort = "low", maxTokens = 4000, images = [], model = LENS_MODEL }: { effort?: "low" | "medium" | "high"; maxTokens?: number; images?: Pic[]; model?: Model } = {}): AsyncGenerator<string> {
-  if (backend() === "cli") { yield* cliStream(user, system, model, effort, images); return; }
+export async function* streamText(system: string, user: string, { effort = "low", maxTokens = 4000, images = [], model = LENS_MODEL, background = false }: { effort?: "low" | "medium" | "high"; maxTokens?: number; images?: Pic[]; model?: Model; background?: boolean } = {}): AsyncGenerator<string> {
+  // background writing (articles written ahead) runs in the CLI's tagging lane, so a reader never waits behind it
+  if (backend() === "cli") { yield* cliStream(user, system, model, effort, images, background ? "tag" : "read"); return; }
   const ac = new AbortController(), fb = fallback(model);
   try {
     const r = await messages({
@@ -310,10 +311,10 @@ async function cliJSON(prompt: string, system: string, model: string, schema: ob
   });
 }
 
-async function* cliStream(prompt: string, system: string, model: string, effort: string, images: Pic[] = []): AsyncGenerator<string> {
+async function* cliStream(prompt: string, system: string, model: string, effort: string, images: Pic[] = [], lane: keyof typeof lanes = "read"): AsyncGenerator<string> {
   const ac = new AbortController();
   let release!: () => void; const held = new Promise<void>(r => (release = r));
-  const started = new Promise<void>(go => slot("read", () => { go(); return held; }));
+  const started = new Promise<void>(go => slot(lane, () => { go(); return held; }));
   await started;
   try {
     // pictures reach the CLI only as a stream-json user message on stdin
