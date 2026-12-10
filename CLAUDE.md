@@ -46,7 +46,7 @@ Look here first. If something close exists, extend it; do not write a second one
 | Source badge | `<Fav kind name size src>`; colour is `--fav` per kind in `app.css` | `client/components/Fav.svelte` |
 | Logo, loading mark | `<Mark cls>` | `client/components/Mark.svelte` |
 | Toast | `toast(msg, opts)` | `client/lib/state.svelte.ts` |
-| Input for the agent and search | `<AskBar scope>`; agent replies, polling and undo in `lib/agent.svelte.ts` | `client/components/AskBar.svelte` |
+| Input for the agent and search | `<AskBar scope>` (`tool` puts a page's own button at its start, as the reader's Listen); agent replies, polling and undo in `lib/agent.svelte.ts` | `client/components/AskBar.svelte` |
 | Something the agent made | `<AgentCard task>`, `<ProposalCard proposal>` (lilac) | `client/components/` |
 | Navigate in code | `go(path)` | `client/lib/state.svelte.ts` |
 | Keyboard (arrows, Enter, Escape) | put `data-item` on each row of a list; a widget that uses a key itself calls `preventDefault` | `client/lib/keys.ts` |
