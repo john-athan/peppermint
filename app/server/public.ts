@@ -261,7 +261,7 @@ function drawFences(text: string, lang: string): { text: string; figs: string[] 
     const src = "figure" in p ? p.figure : p.chart;
     const f = "figure" in p ? normalizeFigure(src) : null;
     let html = f && "figure" in f ? figureHtml(f.figure, lang) : "";
-    if (!html) { const c = normalize("figure" in p ? repairChart(src) : src); if ("chart" in c) html = `<figure class="fig chart">${chartSvg(c.chart, lang)}</figure>`; }
+    if (!html) { const c = normalize("figure" in p ? repairChart(src) : src); if ("chart" in c) html = `<figure class="fig chart"><div class="fig-scroll">${chartSvg(c.chart, lang)}</div></figure>`; }
     if (!html) return "";
     figs.push(html);
     return `\n\n@@fig${figs.length - 1}@@\n\n`;
@@ -302,7 +302,7 @@ const SHARE_T = {
   en: { tldr: "In short", sources: "Reports this is built on", by: "Retold by peppermint from", report: "report", reports: "reports", none: "This story has not been written up yet. The reports it is built on:", gone: "This link no longer works", goneText: "Whoever shared it has stopped sharing it." },
   de: { tldr: "Kurz gesagt", sources: "Die Berichte dahinter", by: "Von peppermint nacherzählt aus", report: "Bericht", reports: "Berichten", none: "Diese Geschichte ist noch nicht aufgeschrieben. Die Berichte dahinter:", gone: "Dieser Link gilt nicht mehr", goneText: "Wer ihn geteilt hat, teilt ihn nicht mehr." },
 };
-const SHARE_STYLE = `<style>.top .mark{display:block;width:30px;height:30px}.body ul{padding-left:22px;margin:0 0 1.05em}.body li{margin:0 0 .4em}.body blockquote{margin:0 0 1.05em;padding-left:16px;border-left:3px solid var(--rule);color:var(--muted)}.lead{background:var(--paper);border:1px solid var(--rule);border-radius:20px;padding:18px 20px 4px;margin:0 0 30px;font:17px/1.55 var(--sans)}.lead .kicker{margin:0 0 8px}.lead .body p:first-child::first-letter{font:inherit;float:none;margin:0;color:inherit}.fig.chart{padding:0;border:0;background:none}.fig.chart svg{width:100%;height:auto}${FIGURE_STYLE}</style>`;
+const SHARE_STYLE = `<style>.top .mark{display:block;width:30px;height:30px}.body ul{padding-left:22px;margin:0 0 1.05em}.body li{margin:0 0 .4em}.body blockquote{margin:0 0 1.05em;padding-left:16px;border-left:3px solid var(--rule);color:var(--muted)}.lead{background:var(--paper);border:1px solid var(--rule);border-radius:20px;padding:18px 20px 4px;margin:0 0 30px;font:17px/1.55 var(--sans)}.lead .kicker{margin:0 0 8px}.lead .body p:first-child::first-letter{font:inherit;float:none;margin:0;color:inherit}.fig.chart{padding:0;border:0;background:none}.fig.chart svg{width:100%;min-width:560px;max-width:none;height:auto}${FIGURE_STYLE}</style>`;
 
 /** The page behind a short link, or null when the path is no share link (the app answers it then). */
 export function serveShared(req: Request, url: URL, origin: string, viewer: number | null): Response | null {

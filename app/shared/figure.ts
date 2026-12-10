@@ -38,7 +38,8 @@ export type Figure = { title: string; sub: string; note: string; cite: number[] 
 export type FigureType = Figure["type"];
 export const FIGURE_TYPES: FigureType[] = ["timeline", "units", "change", "flow", "scale", "table", "quote", "photo", "note"];
 
-const str = (v: unknown, max = 160) => typeof v === "string" || typeof v === "number" ? String(v).replace(/\s+/g, " ").trim().slice(0, max) : "";
+// a figure lists its sources in "cite"; a marker the writer left in its text ("Request [1]") is dropped
+const str = (v: unknown, max = 160) => typeof v === "string" || typeof v === "number" ? String(v).replace(/\s?\[\d{1,2}(?:\s*[,;]\s*\d{1,2})*\]/g, "").replace(/\s+/g, " ").trim().slice(0, max) : "";
 const num = (v: unknown): number | null => typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null;
 const tone = (v: unknown, d: Tone = "accent"): Tone => TONES.includes(v as Tone) ? v as Tone : d;
 const list = (v: unknown, max: number): any[] => Array.isArray(v) ? v.slice(0, max) : [];

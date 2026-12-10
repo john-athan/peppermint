@@ -109,6 +109,7 @@ function scale(f: Extract<Figure, { type: "scale" }>) {
   return svg(base + 42, body, f.title || "Scale");
 }
 
+const FLOW_W = 340;
 function flow(f: Extract<Figure, { type: "flow" }>) {
   // top to bottom, labels beside the arrows: it reads the same at every width
   const boxW = 230, boxH = 50, gap = f.back.some(Boolean) ? 64 : 50, n = f.steps.length;
@@ -119,12 +120,13 @@ function flow(f: Extract<Figure, { type: "flow" }>) {
     if (i < n - 1) {
       const y0 = y + boxH + 4, y1 = y + boxH + gap - 6, mid = (y0 + y1) / 2, two = !!(f.forward[i] && f.back[i]);
       body += `<line x1="26" x2="26" y1="${y0}" y2="${y1}" stroke="${PAL.mint}" stroke-width="2"/><path d="M21 ${y1 - 6} L26 ${y1} L31 ${y1 - 6}" fill="none" stroke="${PAL.mint}" stroke-width="2"/>`;
-      if (f.forward[i]) body += t(62, mid + (two ? -4 : 4), f.forward[i], { size: 12, weight: 700, fill: PAL.mint });
-      if (f.back[i]) body += `<line x1="44" x2="44" y1="${y1}" y2="${y0}" stroke="#8a5cd0" stroke-width="2"/><path d="M39 ${y0 + 6} L44 ${y0} L49 ${y0 + 6}" fill="none" stroke="#8a5cd0" stroke-width="2"/>` + t(62, mid + (two ? 13 : 4), f.back[i], { size: 12, weight: 700, fill: "#8a5cd0" });
+      if (f.forward[i]) body += t(62, mid + (two ? -4 : 4), fit(f.forward[i], 12.6, FLOW_W - 66), { size: 12, weight: 700, fill: PAL.mint });
+      if (f.back[i]) body += `<line x1="44" x2="44" y1="${y1}" y2="${y0}" stroke="#8a5cd0" stroke-width="2"/><path d="M39 ${y0 + 6} L44 ${y0} L49 ${y0 + 6}" fill="none" stroke="#8a5cd0" stroke-width="2"/>` + t(62, mid + (two ? 13 : 4), fit(f.back[i], 12.6, FLOW_W - 66), { size: 12, weight: 700, fill: "#8a5cd0" });
     }
   });
-  const labels = Math.max(0, ...[...f.forward, ...f.back].map(l => tw(l ?? "", 12)));
-  return svg(n * boxH + (n - 1) * gap + 4, body, f.title || "Flow", Math.ceil(Math.max(boxW + 4, 62 + labels + 8)));
+  // as wide as its longest arrow label (bold text runs wider than the estimate), never wider than a phone's figure
+  const labels = Math.max(0, ...[...f.forward, ...f.back].map(l => tw(l ?? "", 12.6)));
+  return svg(n * boxH + (n - 1) * gap + 4, body, f.title || "Flow", Math.ceil(Math.min(FLOW_W, Math.max(boxW + 4, 62 + labels + 8))));
 }
 
 /** One figure as a card for the share page; a photo is left out (its picture belongs to the app's media). */

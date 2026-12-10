@@ -112,3 +112,11 @@ test("a share page draws the article's figures and charts at rest, and keeps non
     expect(html).not.toContain("NaN");
   }
 });
+
+test("citation markers a writer left inside a figure are dropped; its cite list keeps the sources", () => {
+  const r = normalizeFigure(`{"type":"table","title":"Requests [1]","columns":["Likely request [1]","Angle"],"rows":[["Design files [2][3]","BOM"]],"cite":[1]}`) as any;
+  expect(r.figure.title).toBe("Requests");
+  expect(r.figure.columns[0]).toBe("Likely request");
+  expect(r.figure.rows[0][0]).toBe("Design files");
+  expect(r.figure.cite).toEqual([1]);
+});
