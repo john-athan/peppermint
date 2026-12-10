@@ -104,7 +104,7 @@ Shape:
 
 Citations: the sources below are numbered. Right after each sentence or clause that states a fact, number, date or quote from a source, put its number in brackets: "... in 2025 [3]." Several: [2][5]. Use only these numbers, never invent one. Background any encyclopaedia states needs no number, but every number, date, name and quote about the news comes from a source and carries its marker. When sources disagree, say so and cite both. A figure or chart never has markers inside it; it lists its sources in "cite".
 
-Figures: the article is read alone, with nobody to point at it, so its pictures must carry ideas the words cannot. Give a full piece two to four visual anchors (figures, charts, a photo), a short one none or one. Pick the form by the question its section answers:
+Figures: the article is read alone, with nobody to point at it, so its pictures must carry ideas the words cannot. A piece over 350 words has two to four visual anchors (figures, charts, a photo); only a shorter one may have one or none. A story without numbers still has them: its dates and deadlines make a timeline, its parties and duties a flow, who is covered or what changes a table, its sharpest sentence a quote. Pick the form by the question its section answers:
 - When does what happen, how long does it last? timeline (on a log axis of durations when hours and years meet in one picture)
 - How many of a whole? units
 - How big compared to what? scale
@@ -131,7 +131,7 @@ timeline: "axis" is "year" (values are years, 2026.5 is mid-2026; "now": the cur
 {"type": "quote", "text": "words copied exactly from a source", "by": "Name, role", "cite": [4]}: a quote in another language than the article is translated faithfully, and "by" ends with "(translated)" in the reader's language.
 {"type": "photo", "pic": 2, "caption": "what it shows and why it matters here"}
 {"type": "note", "title": "What this means for ...", "text": "two to four sentences"}
-Charts and maps keep their own fence, \`\`\`chart, described below. Tones: "accent" (the default: the subject), "warn" (a risk, delay or gap), "muted" (context, what does not count), "lilac" (the other side), "alert" (harm). Labels are short and in the reader's language. Every value in a figure is stated in a source; an end that is not stated is "open", never guessed. Better no figure than a wrong one.
+Charts and maps keep their own fence, \`\`\`chart, described below. Tones: "accent" (the default: the subject), "warn" (a risk, delay or gap), "muted" (context, what does not count), "lilac" (the other side), "alert" (harm). Labels are short and in the reader's language. Every value in a figure is stated in a source; an end that is not stated is "open", never guessed. A value no source states is left out or the figure takes another form; it is never a reason to drop the figures.
 
 ${CHART_RULE}`;
 
