@@ -918,7 +918,7 @@ export function ownerByName(v: string | null): number | null {
 const admin = ADMIN_SOCKET ? (() => {
   try { unlinkSync(ADMIN_SOCKET); } catch {}
   const srv = Bun.serve({
-    unix: ADMIN_SOCKET, maxRequestBodySize: 1_000_000,
+    unix: ADMIN_SOCKET, maxRequestBodySize: 1_000_000, idleTimeout: 120,  // as the public server: an article researches quietly for longer than the default 10 s
     async fetch(req) {
       const url = new URL(req.url);
       if (url.pathname === "/accounts") return J({ accounts: db.query("SELECT id, name FROM users ORDER BY id").all() });
