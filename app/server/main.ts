@@ -81,9 +81,12 @@ function cardFor(row: any): Card {
   const meta = items.reduce((m, i) => ({ ...json<any>(i.meta, {}), ...m }), {} as any);
   const lt = json<any>(lead?.tags, {});
   const lang = lt.lang ?? lead?.lang ?? "en";
+  // the headline in the reader's language where there is one: the original when it already is, else the tagger's
+  // English (Claude's, never the local tagger's copy of the original); German readers of English stories keep English
+  const orig = lead?.title ?? row.title, en = lt.by && lt.by !== "local" ? lt.title_en || t.title_en : null;
+  const shown = lang === readingLang(row.owner_id) || lang === "en" || !en ? orig : en;
   return {
-    id: row.id, title: lang === "en" ? (lead?.title ?? row.title) : (t.title_en && lt.by !== "local" ? lt.title_en : lead?.title ?? row.title),
-    title_orig: lead?.title ?? row.title, translated: lang !== "en" && lt.by && lt.by !== "local",
+    id: row.id, title: shown, title_orig: orig, translated: shown !== orig,
     lang, summary: (lt.by && lt.by !== "local" ? lt.summary_en : null) || lead?.summary || "",
     sources: [...new Map(items.map(i => [i.source, { name: i.source, kind: i.kind, icon: iconFor(row.owner_id, { kind: i.kind, meta: json<any>(i.meta, {}), config: i.config }) }])).values()],
     authors: [...new Set(items.map(i => i.author).filter(Boolean))].slice(0, 2),
