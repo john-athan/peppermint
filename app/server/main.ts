@@ -9,7 +9,7 @@ import { CATALOG } from "./connectors/catalog";
 import { suggestSources, trials, TRIAL_MS } from "./suggest";
 import { harvest, clusterPending, refreshBodies, type PullEvent } from "./pipeline";
 import { mediaState, pruneMedia, serveMedia } from "./media";
-import { cardFigures, entitiesFor, HOST, iconFor, iconsByName, siteIcon, sourceIcon, queueImages, queueStoryImages, storyFigures, storyImage } from "./images";
+import { cardFigures, entitiesFor, judgeLooks, HOST, iconFor, iconsByName, siteIcon, sourceIcon, queueImages, queueStoryImages, storyFigures, storyImage } from "./images";
 import { heroChart, withoutCharts } from "../shared/chart";
 import GEO from "../shared/geo.gen.json";
 import { normalizeEmblem } from "../shared/emblem";
@@ -947,6 +947,7 @@ async function tick() {
       const ed = buildEdition(u.owner_id);
       // briefs first (every card needs one), then the articles of the top stories
       warmBriefs(u.owner_id, editionStoryIds(ed.id)).then(() => warmArticles(u.owner_id, editionStoryIds(ed.id))).catch(() => {});
+      judgeLooks(u.owner_id, editionStoryIds(ed.id)).catch(() => {});
       warmDiscussions(editionStoryIds(ed.id)).catch(() => {});
       queueImages(u.owner_id).catch(() => {});
       refreshBodies(u.owner_id).catch(() => {});

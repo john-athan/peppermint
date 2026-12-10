@@ -246,6 +246,9 @@ const MIGRATIONS: string[] = [
      WHERE s.key = 'style' AND trim(json_extract(s.value, '$')) NOT IN ('', 'Direct and concrete, plain words, no filler, the numbers that matter.')
      ON CONFLICT(owner_id, key) DO UPDATE SET value = excluded.value;
    DELETE FROM settings WHERE key = 'style';`,
+  // 25: what a picture is, as Haiku saw it once: "photo", "graphic" (a chart, map or drawing) or "banner" (a logo, a
+  // title card, promotional text); a banner never leads a story
+  `ALTER TABLE media ADD COLUMN look TEXT;`,
 ];
 
 db.exec("CREATE TABLE IF NOT EXISTS schema_version (v INTEGER NOT NULL)");

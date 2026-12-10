@@ -79,3 +79,14 @@ test("slips in a figure are repaired: prose citations, trailing commas, a chart 
   const p = articleParts("@sources []\n@kicker Analysis\n@plan timeline 1, quote 3\n\nText");
   expect([p.kicker, p.body]).toEqual(["Analysis", "Text"]);
 });
+
+test("a picture Haiku saw as a banner never leads a story; the next candidate does", async () => {
+  const { db } = await import("../server/db");
+  const { storyImage } = await import("../server/images");
+  const { mediaKey } = await import("../server/media");
+  const owner = (db.query("INSERT INTO users (name, created_at) VALUES ('look', 0) RETURNING id").get() as { id: number }).id;
+  const a = "https://x.test/banner.png", b = "https://x.test/photo.jpg";
+  for (const [u, look] of [[a, "banner"], [b, "photo"]]) db.query("INSERT INTO media (key, owner_id, url, mime, bytes, w, h, created_at, look) VALUES (?, ?, ?, 'image/png', x'00', 1200, 630, 0, ?)").run(mediaKey(owner, u), owner, u, look);
+  const img = storyImage(owner, [a, b].map(u => ({ meta: JSON.stringify({ image: u }), kind: "rss", source_id: 1 }) as any));
+  expect(img?.src).toBe(`/api/media/${mediaKey(owner, b)}`);
+});

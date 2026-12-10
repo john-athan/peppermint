@@ -6,7 +6,8 @@
 //  - a logo is the largest icon a site offers; 32 px or more is preferred, a 16 px one still beats the letter badge
 //  - people and places get the lead image of their Wikipedia article; companies do not (it is usually their building)
 import { db, json, now, setting } from "./db";
-import { fetchMedia, fetchPending, mediaInfo, mediaKey, mediaState, remember } from "./media";
+import { fetchMedia, fetchPending, mailPicture, mediaInfo, mediaKey, mediaState, remember } from "./media";
+import { hasLLM, SMALL_MODEL, streamText } from "./llm";
 import { get } from "./connectors/util";
 
 import type { StoryImage } from "../shared/types";
@@ -42,6 +43,7 @@ export function storyImage(owner: number, items: ItemRow[]): StoryImage | null {
     for (const url of candidates(meta)) {
       if (url === meta.image && repeated(it.source_id, url)) continue;
       const key = mediaKey(owner, url), state = mediaState(key);
+      if (lookOf(key) === "banner") continue;
       const credit = typeof meta.credit === "string" ? meta.credit.slice(0, 90) : null;
       if (state === "failed") continue;
       if (!state || state === "pending") {
@@ -54,6 +56,35 @@ export function storyImage(owner: number, items: ItemRow[]): StoryImage | null {
     }
   }
   return null;
+}
+
+/* ---------- what a lead picture is ----------
+   A publisher's social image is often its logo on a colour field or the headline set in type: it says nothing the
+   page does not, and it pushes the text down. Haiku looks once at each lead picture of the top stories; a banner then
+   gives way to the next candidate or to the story's emblem. */
+const lookOf = (key: string) => (db.query("SELECT look FROM media WHERE key = ?").get(key) as { look: string | null } | null)?.look ?? null;
+const lookTried = new Set<string>();
+const LOOK = `You sort the lead picture of a news story into one word.
+photo: a photograph of people, places or things (a press photo, a product shot, a screenshot of a scene).
+graphic: a chart, map, diagram, drawing or illustration that shows something.
+banner: mostly a logo or wordmark, a title card, the headline or a slogan set in type, or a promotional card with little else to see.
+Answer with the one word only.`;
+export async function judgeLooks(owner: number, storyIds: number[], top = 12) {
+  if (!hasLLM()) return;
+  for (const id of storyIds.slice(0, top)) {
+    const items = db.query("SELECT i.meta, s.kind, i.source_id FROM items i JOIN sources s ON s.id = i.source_id WHERE i.story_id = ?").all(id) as any[];
+    const img = storyImage(owner, items);
+    if (!img || img.pending) continue;
+    const key = img.src.slice(11);
+    if (lookOf(key) || lookTried.has(key)) continue;
+    lookTried.add(key);
+    const pic = await mailPicture(owner, key, 480).catch(() => null);
+    if (!pic) continue;
+    let out = "";
+    try { for await (const t of streamText(LOOK, "Which is it?", { images: [pic], model: SMALL_MODEL, maxTokens: 5, background: true })) out += t; } catch { continue; }
+    const look = /banner|graphic|photo/.exec(out.toLowerCase())?.[0];
+    if (look) db.query("UPDATE media SET look = ? WHERE key = ?").run(look, key);
+  }
 }
 
 /* ---------- source logos ---------- */

@@ -16,6 +16,7 @@
   import Pic, { sized } from "../components/Pic.svelte";
   import ChartView from "../components/Chart.svelte";
   import FigureView from "../components/Figure.svelte";
+  import Emblem from "../components/Emblem.svelte";
   import Discussion from "../components/Discussion.svelte";
   import { flyTo, haptic } from "../lib/motion";
   import AskBar from "../components/AskBar.svelte";
@@ -310,6 +311,9 @@
               <Pic src={hero.src} eager vt={morphing ? "pm-media" : null} fit={heroShape === "wide" ? "cover" : "contain"} sizes="(min-width: 900px) 760px, 100vw" onsize={(r) => (heroShape = r >= 1.25 ? "wide" : "contain")} onfail={() => (heroFailed = true)} />
               {#if hero.credit}<figcaption>{hero.credit}</figcaption>{/if}
             </figure>
+          {:else if story.emblem && !story.items.some(i => i.media)}
+            <!-- no picture worth leading with (none, or only a logo banner): the story's emblem, wide and low -->
+            <figure class="read-hero" style:--ar="12 / 5"><Emblem spec={story.emblem} seed={story.id} wide /></figure>
           {/if}
           {#if audio}<StoryAudio {id} lang={app.lang} onclose={() => (audio = false)} />{/if}
           {#each story.items.filter(i => i.media).slice(0, 1) as it}<Player media={it.media!} episode={it.id} title={it.title} poster={story.image ? sized(story.image.src, 800) : null} />{/each}
