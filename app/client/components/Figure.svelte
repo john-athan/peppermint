@@ -138,13 +138,18 @@
   // ---------- flow ----------
   const fl = $derived.by(() => {
     if (figure.type !== "flow") return null;
-    const n = figure.steps.length;
-    if (narrow) {
-      const gap = 74, boxH = 46;
-      return { vertical: true, n, boxH, gap, h: n * boxH + (n - 1) * gap + 8, pos: figure.steps.map((_, i) => ({ x: 0, y: 4 + i * (boxH + gap), w: w * 0.5 })) };
+    const n = figure.steps.length, steps = figure.steps, fw = figure.forward, bk = figure.back;
+    // across only when every box holds its words and every gap its arrow labels; otherwise down, labels beside the arrows
+    const need = Math.max(...steps.map(s => Math.max(tw(s.name, 13.5), tw(s.sub ?? "", 11.5)))) + 20;
+    const gapNeed = Math.max(44, ...[...fw, ...bk].map(l => tw(l ?? "", 12) + 16));
+    const bw = Math.min(170, (w - (n - 1) * gapNeed) / n);
+    if (bw >= need) {
+      const gap = (w - n * bw) / Math.max(1, n - 1);
+      return { vertical: false, n, boxH: 62, gap, h: 140, ax: 0, bx: 0, lx: 0, cut: (l: string) => l, pos: steps.map((_, i) => ({ x: i * (bw + gap), y: 38, w: bw })) };
     }
-    const bw = Math.min(170, (w - (n - 1) * 60) / n), gap = (w - n * bw) / Math.max(1, n - 1);
-    return { vertical: false, n, boxH: 62, gap, h: 140, pos: figure.steps.map((_, i) => ({ x: i * (bw + gap), y: 38, w: bw })) };
+    const boxH = 50, gap = bk.some(Boolean) ? 66 : 50, vw = Math.min(w, Math.max(180, need)), ax = 26, bx = 44, lx = bk.some(Boolean) ? 60 : 42;
+    const room = w - lx - 4, cut = (l: string) => tw(l, 12) <= room ? l : l.slice(0, Math.max(6, Math.floor(room / (12 * 0.55)) - 1)).trimEnd() + "…";
+    return { vertical: true, n, boxH, gap, h: n * boxH + (n - 1) * gap + 8, ax, bx, lx, cut, pos: steps.map((_, i) => ({ x: 0, y: 4 + i * (boxH + gap), w: vw })) };
   });
   // the packet: forward along every gap, then back along every gap that has a return
   const packet = $derived.by(() => {
@@ -152,10 +157,10 @@
     const legs: { a: [number, number]; b: [number, number]; back: boolean }[] = [];
     const p = fl.pos;
     for (let i = 0; i < fl.n - 1; i++) legs.push(fl.vertical
-      ? { a: [w * 0.25 - 14, p[i].y + fl.boxH + 4], b: [w * 0.25 - 14, p[i + 1].y - 4], back: false }
+      ? { a: [fl.ax, p[i].y + fl.boxH + 4], b: [fl.ax, p[i + 1].y - 4], back: false }
       : { a: [p[i].x + p[i].w + 6, 64], b: [p[i + 1].x - 6, 64], back: false });
     if (figure.back.length) for (let i = fl.n - 2; i >= 0; i--) if (figure.back[i]) legs.push(fl.vertical
-      ? { a: [w * 0.25 + 14, p[i + 1].y - 4], b: [w * 0.25 + 14, p[i].y + fl.boxH + 4], back: true }
+      ? { a: [fl.bx, p[i + 1].y - 4], b: [fl.bx, p[i].y + fl.boxH + 4], back: true }
       : { a: [p[i + 1].x - 6, 96], b: [p[i].x + p[i].w + 6, 96], back: true });
     const t = k * legs.length, i = Math.min(legs.length - 1, Math.floor(t)), f = ease(t - i), L = legs[i];
     return { x: L.a[0] + (L.b[0] - L.a[0]) * f, y: L.a[1] + (L.b[1] - L.a[1]) * f, back: L.back };
@@ -299,11 +304,12 @@
           {#if i < fl.n - 1}
             {@const q = fl.pos[i + 1]}
             {#if fl.vertical}
-              <line class="fl-fw" x1={w * 0.25 - 14} x2={w * 0.25 - 14} y1={p.y + fl.boxH + 4} y2={q.y - 6} marker-end="url(#fl-a-{uid})" />
-              {#if figure.forward[i]}<text class="fl-l fw" x={w * 0.25 - 24} y={(p.y + fl.boxH + q.y) / 2 + 4} text-anchor="end">{figure.forward[i]}</text>{/if}
+              {@const mid = (p.y + fl.boxH + q.y) / 2}{@const two = !!(figure.forward[i] && figure.back[i])}
+              <line class="fl-fw" x1={fl.ax} x2={fl.ax} y1={p.y + fl.boxH + 4} y2={q.y - 6} marker-end="url(#fl-a-{uid})" />
+              {#if figure.forward[i]}<text class="fl-l fw" x={fl.lx} y={mid + (two ? -4 : 4)}>{fl.cut(figure.forward[i])}<title>{figure.forward[i]}</title></text>{/if}
               {#if figure.back[i]}
-                <line class="fl-bk" x1={w * 0.25 + 14} x2={w * 0.25 + 14} y1={q.y - 4} y2={p.y + fl.boxH + 6} marker-end="url(#fl-b-{uid})" />
-                <text class="fl-l bk" x={w * 0.25 + 24} y={(p.y + fl.boxH + q.y) / 2 + 4}>{figure.back[i]}</text>
+                <line class="fl-bk" x1={fl.bx} x2={fl.bx} y1={q.y - 4} y2={p.y + fl.boxH + 6} marker-end="url(#fl-b-{uid})" />
+                <text class="fl-l bk" x={fl.lx} y={mid + (two ? 13 : 4)}>{fl.cut(figure.back[i])}<title>{figure.back[i]}</title></text>
               {/if}
             {:else}
               <line class="fl-fw" x1={p.x + p.w + 6} x2={q.x - 8} y1="64" y2="64" marker-end="url(#fl-a-{uid})" />
