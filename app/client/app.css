@@ -717,10 +717,6 @@ a.ent:hover { box-shadow: 0 0 0 1.5px var(--mint); }
 .stream p b, .stream blockquote b { font-weight: 700; }
 .stream blockquote { margin: 0 0 14px; padding: 2px 0 2px 14px; border-left: 3px solid var(--mint-soft); color: var(--muted); }
 /* the TL;DR that leads a story in your style; the retelling follows under it */
-.tldr { margin: 0 0 22px; padding: 12px 16px 4px; border-radius: 16px; background: var(--mint-soft); }
-.tldr .lbl { margin: 0 0 6px; color: var(--mint); }
-.tldr p { font-weight: 560; }
-.tldr .hint { margin: -4px 0 10px; }
 /* digging into one sentence: tap it, it is marked, and the panel under its paragraph asks and answers */
 .stream [data-dig] { cursor: text; }
 ::highlight(dig) { background-color: var(--lilac-soft); color: var(--ink); }
@@ -1577,6 +1573,7 @@ span.opt { cursor: default; }
 .own-add input:focus { outline: 2px solid var(--mint); outline-offset: 0; border-color: transparent; }
 
 /* ---------- article: kicker, citations, figures (components/Figure.svelte, server/article.ts) ---------- */
+.stand-in { color: var(--muted); margin: 0 0 14px; animation: pm-fade .4s ease both; }
 .kicker { font: 800 12px var(--font-display); letter-spacing: .09em; text-transform: uppercase; color: var(--mint); margin: 0 0 -2px; animation: pm-fade .5s ease both; }
 .cite { all: unset; cursor: pointer; display: inline-block; min-width: 1.35em; padding: 0 .3em; margin-left: 2px; border-radius: 6px; background: var(--mint-soft); color: var(--mint); font: 760 .62em/1.55 var(--font-body); text-align: center; vertical-align: .42em; font-variant-numeric: tabular-nums; }
 .cite + .cite { margin-left: 2px; }

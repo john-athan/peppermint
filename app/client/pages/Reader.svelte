@@ -24,12 +24,12 @@
   let { id }: { id: number } = $props();
   type Story = Card & { items: { id: number; title: string; url: string; author: string; published_at: number; lang: string; source: string; kind: string; media?: { audio: string | null; video: string | null; duration: number | null; image: string | null } }[]; people: string[]; entities: { name: string; kind: "person" | "place" | "org"; img: string | null; page: string | null; description?: string | null }[]; figures?: { src: string; caption: string }[]; atoms: { kind: string; text: string }[]; share?: string | null };
   let story = $state<Story | null>(null), missing = $state("");
-  // a story opens as peppermint's article: the TL;DR leads while the article (researched, cited, with figures) is
-  // written below it. Original is the article as published, in its own language. There is no level or style: each
+  // a story opens as peppermint's article (researched, cited, with figures); while it is written, the brief from
+  // Today stands in its place, so the first seconds are not empty and no second summary sits above the article. Original is the article as published, in its own language. There is no level or style: each
   // piece is written once, as well as it can be
   let mode = $state<"style" | "orig">("style"), lang = $state<"en" | "de">("en");
   const level = 2;
-  let lead = $state(""), leading = $state(false), stopLead: (() => void) | null = null, status = $state("");
+  let status = $state("");
   let audio = $state(false), video = $state(false), videoFrom = $state<DOMRect | null>(null);
   let text = $state(""), streaming = $state(false), failed = $state<{ code: string; message: string } | null>(null);
   let tuneOpen = $state(false), menuOpen = $state(false);
@@ -108,23 +108,18 @@
     const vis = () => { if (document.visibilityState === "visible") since ??= performance.now(); else if (since != null) { ms += performance.now() - since; since = null; } };
     const flush = () => { vis(); if (since != null) { ms += performance.now() - since; since = performance.now(); } if (ms >= 2000) beacon("/api/signals", { story_id: sid, kind: "dwell", ms: Math.round(ms) }); ms = 0; };
     document.addEventListener("visibilitychange", vis); addEventListener("pagehide", flush);
-    return () => { clearTimeout(t); stop?.(); stopLead?.(); stopAsk?.(); stopUpdate?.(); closeDig(); flush(); document.removeEventListener("visibilitychange", vis); removeEventListener("pagehide", flush); audio = false; video = false; };
+    return () => { clearTimeout(t); stop?.(); stopAsk?.(); stopUpdate?.(); closeDig(); flush(); document.removeEventListener("visibilitychange", vis); removeEventListener("pagehide", flush); audio = false; video = false; };
   });
   const clicked = () => api("/api/signals", { method: "POST", json: { story_id: id, kind: "click" } }).catch(() => {});
 
   const thin = { code: "thin", message: "Only the headline could be read: the page showed a login, paywall or error page, and no archived copy, discussion or other report had more." };
   async function run() {
-    stop?.(); stopLead?.(); closeDig(); failed = null; text = ""; lead = ""; leading = false; streaming = false; status = "";
+    stop?.(); closeDig(); failed = null; text = ""; streaming = false; status = "";
     if (!story) return;
     if (mode === "orig" || !app.llm) { const o = await api(`/api/stories/${id}/original`); text = o.text; return; }
     if (story.short) { steepBody(); return; }
     // the TL;DR and the article start together: the article takes a while (it reads more and draws)
-    leading = true; steepBody();
-    stopLead = sse(`/api/stories/${id}/lens/tldr?lang=${lang}&level=${level}`, {
-      delta: d => { lead += d.t; },
-      done: d => { leading = false; if (d.material === "none" && !lead) failed = thin; },
-      error: () => { leading = false; },
-    });
+    steepBody();
   }
   function steepBody() {
     streaming = true;
@@ -169,7 +164,7 @@
     if (!found) return;
     if (dig?.s === found.text && !dig.kind) { closeDig(); return; }
     closeDig();
-    dig = { part: el.closest(".tldr") ? "lead" : "body", i: Number(el.dataset.dig), s: found.text, kind: null, q: "", text: "", status: "", busy: false, failed: "" };
+    dig = { part: "body", i: Number(el.dataset.dig), s: found.text, kind: null, q: "", text: "", status: "", busy: false, failed: "" };
     markSentence(found.range); haptic("tick");
     if (!dug) { dug = true; localStorage.setItem("pm-dug", "1"); }
   }
@@ -223,7 +218,9 @@
     toast(r.moved?.length ? `Palate: ${r.moved.map((m: any) => m.name).join(", ")} ${kind === "more" ? "up" : "down"}` : "Palate updated.");
   }
   const art = $derived(mode === "style" ? articleParts(text) : { sources: [], pictures: [], kicker: "", body: text });
-  const bs = $derived(blocks(mode === "style" ? "article" : "orig", art.body)), leadBs = $derived(blocks("tldr", lead));
+  const bs = $derived(blocks(mode === "style" ? "article" : "orig", art.body));
+  // what stands in while the article is written: the card's brief, else the tagger's summary
+  const standIn = $derived(story?.brief || story?.summary || "");
   // this story is the one a card is growing into (or shrinking back to)
   const morphing = $derived(app.morph === id);
   // the brief's chart, when Claude marked it as the story's core, stands at the top in place of the picture; the same
@@ -239,7 +236,7 @@
   const reading = $derived.by(() => {
     if (!story || !app.llm) return "";
     const parts = mode === "orig" ? ["Original"] : [lang === "de" ? "Deutsch" : "English"];
-    return (streaming || leading ? "Writing · " : "") + parts.join(" · ");
+    return (streaming ? "Writing · " : "") + parts.join(" · ");
   });
   const back = (e: MouseEvent) => { e.preventDefault(); history.length > 1 ? history.back() : go("/"); };
 </script>
@@ -321,20 +318,16 @@
         <!-- a tap on a sentence digs into it (see pick); the answer opens under its paragraph -->
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <div class="stream" aria-live="polite" onclick={pick}>
-          {#if mode === "style" && !story.short && !failed}
-            <section class="tldr" aria-label="TL;DR">
-              <span class="lbl">TL;DR</span>
-              {#if leading && !lead}<Skeleton lines={2} last="70%" label="Writing the TL;DR" />{:else}{@render prose(leadBs, "lead", leading)}{/if}
-              {#if !dug && lead && !leading}<p class="hint">Tap any sentence to check it, see the data behind it, find who said it or have it explained.</p>{/if}
-            </section>
-          {/if}
           {#if failed}
             <div class="notice"><b>{failed.code === "no_llm" ? "Steeping is off" : failed.code === "thin" ? "Nothing to read here" : "Could not steep this"}</b><span>{failed.message}</span>{#if failed.code !== "no_llm" && failed.code !== "thin"}<button class="ghost" type="button" onclick={run}>Try again</button>{/if}</div>
           {:else if streaming && !bs.length}
-            <Skeleton lines={4} last="62%" label={status || "Writing the article"} />{#if status}<p class="hint">{status}…</p>{/if}
+            {#if standIn && mode === "style"}<p class="stand-in">{standIn}</p><Skeleton sm lines={2} last="55%" label={status || "Writing the article"} />
+            {:else}<Skeleton lines={4} last="62%" label={status || "Writing the article"} />{/if}
+            {#if status}<p class="hint">{status}…</p>{/if}
           {:else}
             {@render prose(bs, "body", streaming)}
-            {#if !bs.length && (streaming || !text) && !leading}<p class="caret dim"></p>{/if}
+            {#if !bs.length && (streaming || !text)}<p class="caret dim"></p>{/if}
+            {#if !dug && mode === "style" && bs.length && !streaming}<p class="hint">Tap any sentence to check it, see the data behind it, find who said it or have it explained.</p>{/if}
           {/if}
         </div>
         <!-- Ask: questions about this story, answered from its text and a quick search of other reports and Wikipedia, with the passages they rest on, under the article -->
