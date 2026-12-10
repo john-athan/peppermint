@@ -6,6 +6,7 @@
 //   @sources [{"n": 1, "site": ..., "title": ..., "url": ..., "kind": ..., "story": true}, ...]
 //   @pictures [{"src": ..., "caption": ..., "credit": ...}, ...]
 //   @kicker Explainer
+//   @plan timeline 1, quote 3   (the writer commits to its figures first; nobody sees it)
 // so a cached article carries everything it points at.
 import { db, json } from "./db";
 import { askJSON, CHART_RULE, LENS_MODEL, SMALL_MODEL, streamText } from "./llm";
@@ -92,7 +93,7 @@ First decide what the piece is for, from what the material and the reader suppor
 - inspire: someone did something worth copying.
 Never name the choice. It decides the kicker, the shape and the figures.
 
-The first line is "@kicker " and one or two words naming the kind of piece in the reader's language, for example "@kicker Analysis" (English: Update, Explainer, Analysis, Background, Essay, Portrait, Story; German: Update, Erklärstück, Analyse, Hintergrund, Essay, Porträt, Geschichte). Then a blank line, then the article.
+The first line is "@kicker " and one or two words naming the kind of piece in the reader's language, for example "@kicker Analysis" (English: Update, Explainer, Analysis, Background, Essay, Portrait, Story; German: Update, Erklärstück, Analyse, Hintergrund, Essay, Porträt, Geschichte). The second line is "@plan " and the visual anchors you will set, each as its form and the number of the section it goes in, for example "@plan timeline 1, flow 2, quote 3" (forms: timeline, units, scale, change, flow, chart, map, table, photo, quote, note). A piece over 350 words plans two to four; set every one you plan. The reader never sees this line. Then a blank line, then the article.
 
 Shape:
 - Open with two to four sentences that make the reader want the rest: the most surprising true thing, a scene, or the question the piece answers. Not a summary of the report.

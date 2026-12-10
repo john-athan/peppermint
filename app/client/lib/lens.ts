@@ -59,7 +59,7 @@ export function articleParts(text: string): { sources: ArticleSource[]; pictures
     } catch {}
     // the kind of piece: "@kicker Explainer", or written as "@Explainer"
     const kk = /^@(?:kicker\s+)?(\S.{0,38})$/.exec(l.trim());
-    if (kk && !/^(sources|pictures|thin)\b/.test(kk[1])) kicker = kk[1].trim();
+    if (kk && !/^(sources|pictures|thin|plan)\b/.test(kk[1])) kicker = kk[1].trim();
   }
   return { sources, pictures, kicker, body: lines.slice(i).join("\n") };
 }

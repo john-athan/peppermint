@@ -75,4 +75,7 @@ test("slips in a figure are repaired: prose citations, trailing commas, a chart 
   expect(b[0].t === "figure" && b[0].figure.cite).toEqual([1, 2, 3]);
   expect(articleParts("@sources []\n@Erklärstück\n\nText").kicker).toBe("Erklärstück");
   expect(articleParts("@sources []\n@pictures []\n\nText").kicker).toBe("");
+  // the writer's plan of its figures is a head line, never the kicker and never body text
+  const p = articleParts("@sources []\n@kicker Analysis\n@plan timeline 1, quote 3\n\nText");
+  expect([p.kicker, p.body]).toEqual(["Analysis", "Text"]);
 });

@@ -254,7 +254,7 @@ function lensHtml(text: string): string {
   const inline = (s: string) => { const p = s.split("**"); return p.length % 2 ? p.map((x, i) => i % 2 ? `<b>${esc(x)}</b>` : esc(x)).join("") : esc(s); };
   const out: string[] = [];
   // an article's head lines (@sources, @kicker) and citation markers point into the app; the page drops them
-  const clean = text.replace(/```[\s\S]*?(```|$)/g, "").split("\n").filter(l => !/^@(sources|pictures|kicker) /.test(l)).join("\n").replace(/\s?\[\d{1,2}(?:\s*[,;]\s*\d{1,2})*\]/g, "");
+  const clean = text.replace(/```[\s\S]*?(```|$)/g, "").split("\n").filter(l => !/^@(sources|pictures|kicker|plan) /.test(l)).join("\n").replace(/\s?\[\d{1,2}(?:\s*[,;]\s*\d{1,2})*\]/g, "");
   for (const chunk of clean.split(/\n{2,}/)) {
     const lines = chunk.split("\n").map(l => l.trim()).filter(Boolean);
     let para: string[] = [], list: string[] = [];
