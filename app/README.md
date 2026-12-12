@@ -4,8 +4,8 @@ Everything you follow, distilled to your taste. A mobile-first web app for one r
 
 Sources (Hacker News, merkur.de, podcasts and YouTube channels picked by name, any site with an RSS, Atom or JSON feed) are pulled into one
 SQLite file, tagged, clustered into stories, scored by your palate, and served as a finite edition twice a day.
-A story opens in your style: a TL;DR for you first, then, as you scroll, the whole story retold the way you like to
-read, in English or German, at three reading levels, streamed over SSE; the original is one tap away. Tap any sentence
+A story opens as one researched article in your language, English or German, that cites its sources and draws its
+figures, streamed over SSE; the original is one tap away. Tap any sentence
 to dig into it: is it true, the data behind it, who said it, explained, or your own question, answered under the
 paragraph from the story plus a quick search of other reports and Wikipedia, with quoted passages. Listen turns the edition into a spoken episode; Studio is a live editor for writing from it. One input bar searches
 everything you follow as you type, and its agent turns a line into something the app shows: a link into an item, a
@@ -39,7 +39,7 @@ and no mail. `docs/accounts.md` has the full rules.
 3. Invite on the Account page (the key on Today, or Account in the sidebar), or `peppermint invite <name>` on the
    server. The invite is a link that works once, within a week; send it over a messenger.
 4. A lost phone: an admin taps "New passkey" next to the person, which gives a link that replaces their passkeys. If
-   the only admin is locked out, `peppermint reset-passkeys <name>` on the server prints such a link.
+   the only admin is locked out, `peppermint reset-passkeys <name>` on the server prints such a link (on kaleve-home it is the `peppermint-reset-passkeys` wrapper).
 
 | Variable | Default | What it does |
 |---|---|---|

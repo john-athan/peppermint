@@ -30,8 +30,8 @@ a story, which the palate remembers.
 
 ## Steeped your way
 
-Open a story and it arrives the way you like to read: a TL;DR first, then the whole thing retold in your style, in
-English or German, at one of three reading levels, streamed as it is written. The original is a tap away.
+Open a story and it arrives as one researched article in your language, English or German: it reads more than the
+report, cites its sources and draws its figures, streamed as it is written. The original is a tap away.
 
 Tap any sentence to dig in: *is it true*, *the data behind it*, *who said it*, *explain it*, or your own question,
 answered right under the paragraph from the story, other reports and Wikipedia, with the passages quoted.
@@ -61,7 +61,7 @@ neither, tagging falls back to a local lexicon and the writing features say they
 2. Open the `https://<host>/setup#<token>` link the first start prints. That makes the first account, an admin.
 3. Invite from the Account page, or `peppermint invite <name>` on the server. The link works once, within a week.
 4. A lost phone: an admin taps *New passkey* next to the person. A locked-out last admin runs
-   `peppermint reset-passkeys <name>` on the server.
+   `peppermint reset-passkeys <name>` on the server (on the deployed box, the `peppermint-reset-passkeys` wrapper).
 
 Every setting is in [`app/README.md`](app/README.md), the design of the server in
 [`app/docs/backend.md`](app/docs/backend.md), accounts in [`app/docs/accounts.md`](app/docs/accounts.md).
