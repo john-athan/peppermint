@@ -29,6 +29,7 @@ A Bun + Svelte service on kaleve-home (monet, peppermint, anzeiger) is built and
 | `PASSKEYS` | `yes` for an app with passkey accounts: the first deploy writes `/etc/<NAME>.env` with a setup token and prints the link. Leave it out for an app without a login. |
 | `HOST_NAME` | Public host name, for nginx `server_name` and the first-run setup link. |
 | `PORT` | The app's port on 127.0.0.1. Keep the unit's `PORT=` equal. |
+| `EXTRA_HOSTS` | Optional. More host names for the same nginx site, space-separated (kaleve's 🐌 page). |
 | `NGINX_PORT` | nginx's listener on 127.0.0.1, the tunnel's target in `toolbox/home/cloudflared-home.yml`. |
 | `SSH_HOST` | ssh alias of the server; `DEPLOY_HOST=...` overrides it for one run. |
 | `SYNC` | Optional. `"local-dir:/remote/dir ..."`, rsynced before the restart when the local folder exists. |

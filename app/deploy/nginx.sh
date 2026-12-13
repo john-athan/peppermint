@@ -30,7 +30,7 @@ grep -q worker_shutdown_timeout /etc/nginx/nginx.conf \
   echo "# Reached only through cloudflared on loopback; TLS ends at Cloudflare."
   echo "server {"
   echo "    listen 127.0.0.1:$NGINX_PORT;"
-  echo "    server_name $HOST_NAME;"
+  echo "    server_name $HOST_NAME${EXTRA_HOSTS:+ $EXTRA_HOSTS};"
   echo
   sed "s/@PORT@/$PORT/g" nginx.locations
   echo "}"
