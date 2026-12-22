@@ -40,6 +40,8 @@ export type AccountsConfig = {
   linkPath?: string;
   /** Kinds of paired devices and the scopes each gets, for example { android: "upload,index" }. None: no pairing. */
   devices?: Record<string, string>;
+  /** These kinds need a code issued explicitly for that device kind. */
+  explicitDeviceKinds?: readonly string[];
   /** Extra fields per device in GET /api/devices. */
   deviceInfo?: (id: number) => Record<string, unknown>;
   /** Called inside the transaction that creates an account, with the invite's request body (or the CLI's --key value). */
@@ -320,17 +322,23 @@ export function createAccounts(cfg: AccountsConfig) {
   }
 
   /* ---------- pairing and devices ---------- */
-  async function createPairing(owner: number) {
+  // Keep the existing code namespace for ordinary companion devices.
+  const pairingDigest = (code: string, kind?: string) =>
+    sha256hex(kind && cfg.explicitDeviceKinds?.includes(kind) ? "device:" + kind + ":" + code : code);
+  async function createPairing(owner: number, kind: string | null) {
+    if (kind !== null && (!cfg.devices || !Object.hasOwn(cfg.devices, kind) || !cfg.explicitDeviceKinds?.includes(kind))) throw no(400, "badRequest");
     const bytes = crypto.getRandomValues(new Uint8Array(8));
     const code = Array.from(bytes, b => CODE_ALPHABET[b % 32]).join(""); // 256 % 32 == 0: no modulo bias
     const expiresAt = now() + 10 * MIN;
-    db.query("INSERT INTO auth_pairing (code_hash, account_id, expires_at) VALUES (?, ?, ?)").run(await sha256hex(code), owner, expiresAt);
+    db.query("INSERT INTO auth_pairing (code_hash, account_id, expires_at) VALUES (?, ?, ?)").run(await pairingDigest(code, kind ?? undefined), owner, expiresAt);
     db.query("DELETE FROM auth_pairing WHERE expires_at < ?").run(now() - DAY);
     return { code, expiresAt };
   }
   async function claimPairing(code: unknown, name: unknown, kind: unknown) {
     if (typeof code !== "string" || typeof kind !== "string" || !cfg.devices || !Object.hasOwn(cfg.devices, kind)) throw no(400, "badRequest");
-    const hash = await sha256hex(code.trim().toUpperCase().replace(/[\s-]/g, ""));
+    const normalized = code.trim().toUpperCase().replace(/[\s-]/g, "");
+    if (normalized.length !== 8) throw no(403, "codeInvalid");
+    const hash = await pairingDigest(normalized, kind);
     // one atomic UPDATE, so two devices cannot both claim a code
     const p = db.query("UPDATE auth_pairing SET used_at = ? WHERE code_hash = ? AND used_at IS NULL AND expires_at > ? RETURNING account_id").get(now(), hash, now()) as { account_id: number } | null;
     if (!p) throw no(403, "codeInvalid");
@@ -453,7 +461,7 @@ export function createAccounts(cfg: AccountsConfig) {
   route("DELETE", "/api/members/(\\d+)", c => { admin(c.p); return json({ ok: true, result: remove(id(c.m[1])) }); });
 
   if (cfg.devices) {
-    route("POST", "/api/devices/pair", async c => json(await createPairing(browser(c.p).owner)));
+    route("POST", "/api/devices/pair", async c => json(await createPairing(browser(c.p).owner, c.url.searchParams.get("kind"))));
     route("POST", "/api/devices/claim", async c => { throttle(c, "claim", 5); const b = await body(c.req); return json(await claimPairing(b.code, b.name, b.kind)); });
     // a device's own web view (Monet's Mac agent) trades its token for a cookie with the same scopes
     route("POST", "/api/devices/session", async c => {

@@ -83,7 +83,7 @@ All JSON. Errors are `{ "error": "<a sentence for the person>" }` with a fitting
 | `POST /api/members/:id/link` | admin | join, recover or (for yourself) add link |
 | `PATCH /api/members/:id {name?, role?}` | admin | rename, promote, demote |
 | `DELETE /api/members/:id` | admin | `{ result: "deleted" \| "revoked" }` |
-| `POST /api/devices/pair`, `GET /api/devices`, `DELETE /api/devices/:id` | signed in | pairing codes and your devices |
+| `POST /api/devices/pair`, `GET /api/devices`, `DELETE /api/devices/:id` | signed in | pairing codes and your devices. For a kind in `explicitDeviceKinds`, use `/api/devices/pair?kind=…`. Only that kind may claim its code. |
 | `POST /api/devices/claim {code, name, kind}` | a device | trades a code for a token |
 | `POST /api/devices/session` | a device token | a cookie with the device's scopes, for its own web view |
 

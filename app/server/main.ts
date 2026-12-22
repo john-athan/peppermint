@@ -31,6 +31,7 @@ import { MARK, searchStories } from "./search";
 import { weatherCode } from "./weather";
 import { caseRoutes, caseTick } from "./case-routes";
 import { ASSETLINKS, listenRoutes } from "./listen-routes";
+import { lilt } from "./lilt";
 import { serveShared, newShareCode, servePublic } from "./public";
 import { atomsFor, chartFromDraft, createDraft, FORMS, getDraft, listDrafts, previewStream, saveDraft, suggestStream } from "./studio";
 import { cleanFilter, parseFilter } from "./filter";
@@ -832,6 +833,11 @@ route("GET", "/api/stories/:id/dig", ({ req, url, owner, params }) => {
 
 caseRoutes(route, ORIGIN);
 listenRoutes(route);
+route("POST", "/api/lilt/read", async ({ req, owner }) => {
+  if (Number(req.headers.get("content-length")) > 4096) return err(413, "Request too large.");
+  const result = lilt(owner!, await body(req));
+  return result ? J(result) : err(400, "Unknown read.");
+}, false, "lilt");
 
 /* ---------- command line ---------- */
 // `peppermint invite <name> [--admin]`, `peppermint reset-passkeys [name]`, `peppermint members`: the accounts module's

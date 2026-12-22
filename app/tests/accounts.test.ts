@@ -46,7 +46,7 @@ beforeAll(() => {
   migrateAccounts(db, "people"); // idempotent
   A = createAccounts({
     db, table: "people", app: "Test", origin: ORIGIN, cookie: COOKIE, lang: "en", setupToken: "setup-secret",
-    devices: { phone: "upload", desk: "upload,export" }, deviceInfo: () => ({ extra: 1 }),
+    devices: { phone: "upload", desk: "upload,export", reader: "read" }, explicitDeviceKinds: ["reader"], deviceInfo: () => ({ extra: 1 }),
     onCreate: (id, input) => { if (typeof input.colour === "string") db.query("UPDATE people SET colour = ? WHERE id = ?").run(input.colour, id); },
     onJoin: id => joined.push(id),
     hasData: id => !!db.query("SELECT 1 FROM things WHERE owner_id = ?").get(id),
@@ -234,6 +234,18 @@ describe("the whole group", () => {
       expect(s.status).toBe(200);
       expect(await j(await call("GET", "/api/auth/state", { cookie: cookieOf(s) }))).toMatchObject({ loggedIn: false, device: true, me: null });
       expect((await j(await call("GET", "/api/devices", { cookie: adminCookie })))[0]).toMatchObject({ kind: "phone", scopes: ["upload"], extra: 1 });
+    });
+    test("a reader needs its own pairing code and cannot use it to obtain upload access", async () => {
+      const { code } = await j(await call("POST", "/api/devices/pair?kind=reader", { cookie: adminCookie }));
+      const ordinary = await j(await call("POST", "/api/devices/pair", { cookie: adminCookie }));
+      const claim = (code: string, kind: string) => call("POST", "/api/devices/claim", { origin: null, json: { code, name: "Reader", kind } });
+      expect((await claim(ordinary.code, "reader")).status).toBe(403);
+      expect((await claim(code, "desk")).status).toBe(403);
+      expect((await call("POST", "/api/devices/pair?kind=unknown", { cookie: adminCookie })).status).toBe(400);
+      const device = await j(await claim(code, "reader"));
+      expect(device.token).toBeString();
+      expect((await claim(code, "reader")).status).toBe(403);
+      await call("DELETE", "/api/devices/" + device.deviceId, { cookie: adminCookie });
     });
     test("revoking ends the token and its sessions", async () => {
       expect((await call("DELETE", `/api/devices/${phone.deviceId}`, { cookie: adminCookie })).status).toBe(200);

@@ -49,7 +49,11 @@
   const dropKey = (k: AccountPasskey) => act(() => api(`/api/passkeys/${encodeURIComponent(k.id)}`, { method: "DELETE" }));
   const endSession = (s: AccountSession) => act(() => api(`/api/sessions/${s.id}`, { method: "DELETE" }));
   // a phone: the code is typed into the Android app, or, inside the app, handed over by the link
-  const pair = () => act(async () => { pairing = await api<AccountPairing>("/api/devices/pair", { method: "POST" }); });
+  let lilt = $state(false);
+  const pair = (forLilt = false) => act(async () => {
+    pairing = await api<AccountPairing>("/api/devices/pair" + (forLilt ? "?kind=lilt" : ""), { method: "POST" });
+    lilt = forLilt;
+  });
   const unpair = (d: AccountDevice) => act(() => api(`/api/devices/${d.id}`, { method: "DELETE" }), `${d.name} is disconnected.`);
   const shownCode = (c: string) => c.length === 8 ? `${c.slice(0, 4)}-${c.slice(4)}` : c;
   const signOut = signOutHere;
@@ -131,7 +135,7 @@
       <button class="ghost sm" type="button" disabled={busy} onclick={ownLink}>Link for another device</button>
     </div>
 
-    <div class="group-label">Phones</div>
+    <div class="group-label">Devices</div>
     <div class="list">
       {#each devices as d (d.id)}
         <div class="acct-row">
@@ -143,7 +147,10 @@
     </div>
     {#if pairing}
       <div class="notice acct-link mt-m" role="status">
-        {#if inApp}
+        {#if lilt}
+          <span>Enter this code in Lilt under Peppermint. It works once, for ten minutes.</span>
+          <code>{shownCode(pairing.code)}</code>
+        {:else if inApp}
           <span>Connect this phone, so the app downloads your podcasts and the edition to listen to offline. The code works once, for ten minutes.</span>
           <a class="primary sm" href={appLink.pair(pairing.code)}>Connect this phone</a>
         {:else}
@@ -152,9 +159,12 @@
         {/if}
       </div>
     {:else}
-      <div class="pad mt-s acct-acts"><button class="ghost sm" type="button" disabled={busy} onclick={pair}>{inApp ? "Connect this phone" : "Connect a phone"}</button></div>
+      <div class="pad mt-s acct-acts">
+        <button class="ghost sm" type="button" disabled={busy} onclick={() => pair()}>{inApp ? "Connect this phone" : "Connect a phone"}</button>
+        <button class="ghost sm" type="button" disabled={busy} onclick={() => pair(true)}>Connect Lilt</button>
+      </div>
     {/if}
-    <p class="pad hint mt-xs">A connected phone fetches episodes and the edition to listen to, nothing else.</p>
+    <p class="pad hint mt-xs">A phone fetches episodes and the edition. Lilt can read your edition, stories, saved items, podcasts and sources.</p>
 
     <div class="group-label">Signed in</div>
     <div class="list">
