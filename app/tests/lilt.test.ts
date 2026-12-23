@@ -41,6 +41,14 @@ test("an explicitly paired Lilt reads only this reader’s stored material",asyn
   }
   expect(await (await read("read",{ref:"story/1"})).text()).toContain("ripe in the valley");
   expect(await (await read("read",{ref:"story/2"})).text()).not.toContain("Private");
+  const german=async(action:string,extra={})=>(await (await read(action,{language:"de",...extra})).json()) as {speech:string};
+  const edition=await german("edition",{excerpts:true});
+  expect(edition.speech).toContain("Morgenausgabe vom 22. Dezember 2026");
+  expect(edition.speech).toContain("Oranges. Fresh. Von Oranges");
+  expect((await german("saved")).speech).toContain("Deine Leseliste");
+  expect((await german("search",{query:"missing"})).speech).toContain("keine passenden");
+  expect((await german("read",{ref:"story/2"})).speech).toBe("Dieser Artikel ist nicht verfügbar.");
+  expect((await (await read("edition",{language:"xx"})).text())).toContain("Your morning edition");
   expect((await read("podcasts")).status).toBe(200);
   expect((await read("delete")).status).toBe(400);
   const headers={authorization:"Bearer "+token};
