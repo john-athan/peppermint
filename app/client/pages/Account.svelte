@@ -49,10 +49,10 @@
   const dropKey = (k: AccountPasskey) => act(() => api(`/api/passkeys/${encodeURIComponent(k.id)}`, { method: "DELETE" }));
   const endSession = (s: AccountSession) => act(() => api(`/api/sessions/${s.id}`, { method: "DELETE" }));
   // a phone: the code is typed into the Android app, or, inside the app, handed over by the link
-  let lilt = $state(false);
-  const pair = (forLilt = false) => act(async () => {
-    pairing = await api<AccountPairing>("/api/devices/pair" + (forLilt ? "?kind=lilt" : ""), { method: "POST" });
-    lilt = forLilt;
+  let babelfisch = $state(false);
+  const pair = (forBabelfisch = false) => act(async () => {
+    pairing = await api<AccountPairing>("/api/devices/pair" + (forBabelfisch ? "?kind=babelfisch" : ""), { method: "POST" });
+    babelfisch = forBabelfisch;
   });
   const unpair = (d: AccountDevice) => act(() => api(`/api/devices/${d.id}`, { method: "DELETE" }), `${d.name} is disconnected.`);
   const shownCode = (c: string) => c.length === 8 ? `${c.slice(0, 4)}-${c.slice(4)}` : c;
@@ -147,8 +147,8 @@
     </div>
     {#if pairing}
       <div class="notice acct-link mt-m" role="status">
-        {#if lilt}
-          <span>Enter this code in Lilt under Peppermint. It works once, for ten minutes.</span>
+        {#if babelfisch}
+          <span>Enter this code in Babelfisch under Peppermint. It works once, for ten minutes.</span>
           <code>{shownCode(pairing.code)}</code>
         {:else if inApp}
           <span>Connect this phone, so the app downloads your podcasts and the edition to listen to offline. The code works once, for ten minutes.</span>
@@ -161,10 +161,10 @@
     {:else}
       <div class="pad mt-s acct-acts">
         <button class="ghost sm" type="button" disabled={busy} onclick={() => pair()}>{inApp ? "Connect this phone" : "Connect a phone"}</button>
-        <button class="ghost sm" type="button" disabled={busy} onclick={() => pair(true)}>Connect Lilt</button>
+        <button class="ghost sm" type="button" disabled={busy} onclick={() => pair(true)}>Connect Babelfisch</button>
       </div>
     {/if}
-    <p class="pad hint mt-xs">A phone fetches episodes and the edition. Lilt can read your edition, stories, saved items, podcasts and sources.</p>
+    <p class="pad hint mt-xs">A phone fetches episodes and the edition. Babelfisch can read your edition, stories, saved items, podcasts and sources.</p>
 
     <div class="group-label">Signed in</div>
     <div class="list">

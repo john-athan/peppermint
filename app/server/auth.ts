@@ -17,7 +17,7 @@ export const accounts = createAccounts({
   // in. Cross-site POSTs still carry no cookie, and every state-changing request is checked for our origin.
   sameSite: "Lax",
   // the Android app (android/, docs/android.md): it fetches episodes and the edition to listen to, nothing else
-  devices: { android: "listen", lilt: "lilt" }, explicitDeviceKinds: ["lilt"],
+  devices: { android: "listen", babelfisch: "babelfisch" }, explicitDeviceKinds: ["babelfisch"],
   // sources, a palate, writing, settings: a reader who has any of these is never deleted, only signed out for good
   hasData: id => !!db.query("SELECT 1 FROM sources WHERE owner_id = ? UNION ALL SELECT 1 FROM affinities WHERE owner_id = ? UNION ALL SELECT 1 FROM drafts WHERE owner_id = ? UNION ALL SELECT 1 FROM settings WHERE owner_id = ? LIMIT 1").get(id, id, id, id),
 });

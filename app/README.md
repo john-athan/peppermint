@@ -111,7 +111,7 @@ rescue, Listen, the Studio editor (suggestions, quotes, slash menu, previews, pu
 | `server/search.ts` | Search over everything you follow, as you type |
 | `server/agent.ts` | The agent: one input becomes a dossier, a palate change, probes, an explanation or an item; Ask answers in the Reader |
 | `server/llm.ts` | Claude on the API or through Claude Code headless, behind `tagItems` and `streamText` |
-| `server/lilt.ts` | Read-only answers over stored material for Lilt, a device with its own `lilt` scope |
+| `server/babelfisch.ts` | Read-only answers over stored material for Babelfisch, a device with its own `babelfisch` scope |
 | `server/steep.ts` | Generate once, stream to every waiting reader, cache, resume with `Last-Event-ID` |
 | `server/lens.ts`, `server/listen.ts`, `server/studio.ts` | Lenses, the spoken episode, Studio drafts and their streams |
 | `server/investigate.ts`, `server/desk.ts`, `server/public.ts` | Investigations (photo and note to a researched piece), the editor's desk and publishing, the writer's public page under `/@handle` |

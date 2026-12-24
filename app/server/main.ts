@@ -31,7 +31,7 @@ import { MARK, searchStories } from "./search";
 import { weatherCode } from "./weather";
 import { caseRoutes, caseTick } from "./case-routes";
 import { ASSETLINKS, listenRoutes } from "./listen-routes";
-import { lilt } from "./lilt";
+import { babelfisch } from "./babelfisch";
 import { serveShared, newShareCode, servePublic } from "./public";
 import { atomsFor, chartFromDraft, createDraft, FORMS, getDraft, listDrafts, previewStream, saveDraft, suggestStream } from "./studio";
 import { cleanFilter, parseFilter } from "./filter";
@@ -833,11 +833,11 @@ route("GET", "/api/stories/:id/dig", ({ req, url, owner, params }) => {
 
 caseRoutes(route, ORIGIN);
 listenRoutes(route);
-route("POST", "/api/lilt/read", async ({ req, owner }) => {
+route("POST", "/api/babelfisch/read", async ({ req, owner }) => {
   let b: Record<string, any>; try { b = await readFields(req, 4096); } catch { return err(413, "Request too large."); }
-  const result = lilt(owner!, b);
+  const result = babelfisch(owner!, b);
   return result ? J(result) : err(400, "Unknown read.");
-}, false, "lilt");
+}, false, "babelfisch");
 
 /* ---------- command line ---------- */
 // `peppermint invite <name> [--admin]`, `peppermint reset-passkeys [name]`, `peppermint members`: the accounts module's

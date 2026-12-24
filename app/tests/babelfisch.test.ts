@@ -12,7 +12,7 @@ const origin = process.env.PEPPERMINT_ORIGIN;
 const base = "http://localhost:"+server.port;
 afterAll(()=>server.stop(true));
 
-test("an explicitly paired Lilt reads only this reader’s stored material",async()=>{
+test("an explicitly paired Babelfisch reads only this reader’s stored material",async()=>{
   for (const owner of [1,2]) {
     const title=owner===1?"Oranges":"Private";
     db.query("INSERT INTO users(id,name,created_at) VALUES (?,?,1)").run(owner,title);
@@ -25,12 +25,12 @@ test("an explicitly paired Lilt reads only this reader’s stored material",asyn
   }
   const cookie=COOKIE+"="+await createSession(1);
   const post=(path:string,data:unknown,token?:string)=>fetch(base+path,{method:"POST",headers:{"content-type":"application/json",...(token?{authorization:"Bearer "+token}:{cookie,origin})},body:JSON.stringify(data)});
-  const pair=await (await post("/api/devices/pair?kind=lilt",{})).json() as any;
-  const claim=await post("/api/devices/claim",{code:pair.code,name:"Lilt",kind:"lilt"});
+  const pair=await (await post("/api/devices/pair?kind=babelfisch",{})).json() as any;
+  const claim=await post("/api/devices/claim",{code:pair.code,name:"Babelfisch",kind:"babelfisch"});
   expect(claim.status).toBe(200);
   const {token,deviceId}=await claim.json() as any;
-  expect(routes.filter(r=>r.scope==="lilt").map(r=>r.path)).toEqual(["/api/lilt/read"]);
-  const read=(action:string,extra={})=>post("/api/lilt/read",{action,...extra},token);
+  expect(routes.filter(r=>r.scope==="babelfisch").map(r=>r.path)).toEqual(["/api/babelfisch/read"]);
+  const read=(action:string,extra={})=>post("/api/babelfisch/read",{action,...extra},token);
   for (const action of ["edition","saved","sources","search"]) {
     const r=await read(action, action==="search"?{query:"oranges"}:{});
     expect(r.status).toBe(200);
@@ -55,7 +55,7 @@ test("an explicitly paired Lilt reads only this reader’s stored material",asyn
   expect((await german("sources",{query:"über"})).speech).toContain("Über Land");
   // a chunked body names no length, so only counting the bytes can stop it
   const big=new ReadableStream({start(c){ c.enqueue(new TextEncoder().encode(JSON.stringify({action:"saved",query:"x".repeat(8000)}))); c.close(); }});
-  expect((await fetch(base+"/api/lilt/read",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+token},body:big})).status).toBe(413);
+  expect((await fetch(base+"/api/babelfisch/read",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+token},body:big})).status).toBe(413);
   const headers={authorization:"Bearer "+token};
   for (const path of ["/api/listen","/api/edition","/api/listen/queue","/api/stories/1"]) {
     expect((await fetch(base+path,{headers})).status).toBe(401);

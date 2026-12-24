@@ -307,7 +307,7 @@ JSON over `/api/*`, SSE where marked. Cookie session (`__Host-peppermint`, Secur
 | Media | `GET /media/:key` (the owner's image copies) |
 | Palate | `POST /signals`, `GET /palate`, `PUT /affinities`, `PUT /settings`, `GET /rule-values`, `POST /rules`, `DELETE /rules/:id`, `GET /duel` |
 | Listen | `GET /listen?lang` (SSE: the episode script, `@intro` / `@story <id>` / `@outro` parts) |
-| Lilt | `POST /lilt/read` (`action`: `edition`, `saved`, `search`, `read`, `podcasts`, `sources`; `query`, `ref`, `language`, `count`, `excerpts`): stored material only, as sentences to speak. Also open to a device paired as `lilt` (scope `lilt`), which needs its own pairing code |
+| Babelfisch | `POST /babelfisch/read` (`action`: `edition`, `saved`, `search`, `read`, `podcasts`, `sources`; `query`, `ref`, `language`, `count`, `excerpts`): stored material only, as sentences to speak. Also open to a device paired as `babelfisch` (scope `babelfisch`), which needs its own pairing code |
 | Search | `GET /search?q&limit` (cards with a snippet; matched words between `\u0002` and `\u0003`) |
 | Investigations | `POST /cases` (form: `photo`, `taken_at`, `note`, `since`, `lat`, `lng`), `GET /cases`, `GET /cases/today`, `GET /cases/:id`, `POST /cases/:id/{answer,angle,anyway,retry,drop,watch,reply}`, `PUT /cases/:id/contacts/:cid`, `POST /cases/:id/contacts/:cid/send`, `POST /cases/:id/update/{apply,skip}`, `GET /place?lat&lng` |
 | Desk | `GET /drafts/:id/desk`, `POST /drafts/:id/{rewrite,ask,question,weave,publish,unpublish,preview-link,corrections}`, `PATCH /drafts/:id/meta`, `POST /drafts/:id/versions/:vid/restore`, `GET/PATCH /photos/:id`, `PUT /photos/:id/public`, `POST /reader-notes/:id/done` |

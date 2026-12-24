@@ -1,4 +1,4 @@
-// Stored reads for Lilt. Never start a harvest, stream a generated lens, mark
+// Stored reads for Babelfisch. Never start a harvest, stream a generated lens, mark
 // something heard or contact a publisher. Recheck the owner for every reference.
 import { db } from "./db";
 import { searchStories } from "./search";
@@ -21,7 +21,7 @@ function item(owner:number,id:number,de:boolean,full=false) {
   return row ? card(row,de,full) : null;
 }
 
-export function lilt(owner:number,b:Record<string,unknown>) {
+export function babelfisch(owner:number,b:Record<string,unknown>) {
   const q=clean(b.query);
   const de=b.language==="de";
   let title="",items:Pick[]=[];
