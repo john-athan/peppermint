@@ -69,8 +69,9 @@ export function lilt(owner:number,b:Record<string,unknown>) {
       break;
     case "sources": {
       title=de?"Quellen, denen du folgst":"Sources you follow";
-      const rows=db.query("SELECT name,kind FROM sources WHERE owner_id=? AND enabled=1 AND instr(lower(name),lower(?))>0 ORDER BY name LIMIT 8")
-        .all(owner,q) as {name:string;kind:string}[];
+      // matched here: SQLite's lower() leaves Ü and every other non-ASCII letter as it is
+      const rows=(db.query("SELECT name,kind FROM sources WHERE owner_id=? AND enabled=1 ORDER BY name").all(owner) as {name:string;kind:string}[])
+        .filter(s=>s.name.toLowerCase().includes(q.toLowerCase())).slice(0,8);
       items=rows.map(s=>({title:clean(s.name),detail:clean(s.name)+", "+clean(s.kind),href:"/sources"}));
       break;
     }

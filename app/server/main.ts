@@ -834,8 +834,8 @@ route("GET", "/api/stories/:id/dig", ({ req, url, owner, params }) => {
 caseRoutes(route, ORIGIN);
 listenRoutes(route);
 route("POST", "/api/lilt/read", async ({ req, owner }) => {
-  if (Number(req.headers.get("content-length")) > 4096) return err(413, "Request too large.");
-  const result = lilt(owner!, await body(req));
+  let b: Record<string, any>; try { b = await readFields(req, 4096); } catch { return err(413, "Request too large."); }
+  const result = lilt(owner!, b);
   return result ? J(result) : err(400, "Unknown read.");
 }, false, "lilt");
 

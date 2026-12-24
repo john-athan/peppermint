@@ -54,6 +54,7 @@ and no mail. `docs/accounts.md` has the full rules.
 | `PEPPERMINT_CLI_CONCURRENCY` | `2` | Claude Code processes for reading at once (tagging gets two more of its own) |
 | `PEPPERMINT_BACKUPS` | `data/backups` | Daily `VACUUM INTO` snapshot, last 7 kept |
 | `PEPPERMINT_DIST` | found | Built assets folder |
+| `PEPPERMINT_ADMIN_SOCKET` | unset | Unix socket for the admin API, no passkey needed (`docs/backend.md`, "Admin socket") |
 | `PEPPERMINT_NO_SCHEDULER` | unset | `1` disables the minute scheduler (tests) |
 
 ## Deploy
@@ -65,8 +66,8 @@ deploy/deploy.sh   # builds a Linux binary, installs it on kaleve-home as a syst
 The service (`deploy/peppermint.service`) runs as a dynamic user with a capped memory budget and listens on
 localhost only. `deploy/nginx.sh` (run once, again to refresh) writes the nginx site on kaleve-home: plain HTTP on
 127.0.0.1:8445, the target of the Cloudflare tunnel (TLS ends at Cloudflare). Nothing else sits in front: the app's
-passkeys are the only gate, and `tests/open-surface.test.ts` lists everything a stranger can reach. It is listed on
-https://tools.kaleve.dev as `eigen` in `~/sideprojects/toolbox/zugang/apps.json`. The scripts are oss-kit's bun-app template, configured by `deploy/app.env`;
+passkeys are the only gate, and `tests/open-surface.test.ts` lists everything a stranger can reach. It is listed as
+`eigen` in `~/sideprojects/toolbox/zugang/apps.json`. The scripts are oss-kit's bun-app template, configured by `deploy/app.env`;
 `deploy/README.md` explains it.
 Secrets go in `/etc/peppermint.env` (root, 0600): the first-run setup token is created there by the first deploy.
 `deploy/after.sh` installs `peppermint-invite`, `peppermint-reset-passkeys` and `peppermint-members`, which run the
@@ -110,6 +111,7 @@ rescue, Listen, the Studio editor (suggestions, quotes, slash menu, previews, pu
 | `server/search.ts` | Search over everything you follow, as you type |
 | `server/agent.ts` | The agent: one input becomes a dossier, a palate change, probes, an explanation or an item; Ask answers in the Reader |
 | `server/llm.ts` | Claude on the API or through Claude Code headless, behind `tagItems` and `streamText` |
+| `server/lilt.ts` | Read-only answers over stored material for Lilt, a device with its own `lilt` scope |
 | `server/steep.ts` | Generate once, stream to every waiting reader, cache, resume with `Last-Event-ID` |
 | `server/lens.ts`, `server/listen.ts`, `server/studio.ts` | Lenses, the spoken episode, Studio drafts and their streams |
 | `server/investigate.ts`, `server/desk.ts`, `server/public.ts` | Investigations (photo and note to a researched piece), the editor's desk and publishing, the writer's public page under `/@handle` |

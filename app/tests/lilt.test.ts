@@ -51,6 +51,11 @@ test("an explicitly paired Lilt reads only this reader’s stored material",asyn
   expect((await (await read("edition",{language:"xx"})).text())).toContain("Your morning edition");
   expect((await read("podcasts")).status).toBe(200);
   expect((await read("delete")).status).toBe(400);
+  db.query("INSERT INTO sources(owner_id,kind,name,config,created_at) VALUES(1,'rss','Über Land','{}',1)").run();
+  expect((await german("sources",{query:"über"})).speech).toContain("Über Land");
+  // a chunked body names no length, so only counting the bytes can stop it
+  const big=new ReadableStream({start(c){ c.enqueue(new TextEncoder().encode(JSON.stringify({action:"saved",query:"x".repeat(8000)}))); c.close(); }});
+  expect((await fetch(base+"/api/lilt/read",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+token},body:big})).status).toBe(413);
   const headers={authorization:"Bearer "+token};
   for (const path of ["/api/listen","/api/edition","/api/listen/queue","/api/stories/1"]) {
     expect((await fetch(base+path,{headers})).status).toBe(401);

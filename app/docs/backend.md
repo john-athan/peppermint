@@ -307,6 +307,7 @@ JSON over `/api/*`, SSE where marked. Cookie session (`__Host-peppermint`, Secur
 | Media | `GET /media/:key` (the owner's image copies) |
 | Palate | `POST /signals`, `GET /palate`, `PUT /affinities`, `PUT /settings`, `GET /rule-values`, `POST /rules`, `DELETE /rules/:id`, `GET /duel` |
 | Listen | `GET /listen?lang` (SSE: the episode script, `@intro` / `@story <id>` / `@outro` parts) |
+| Lilt | `POST /lilt/read` (`action`: `edition`, `saved`, `search`, `read`, `podcasts`, `sources`; `query`, `ref`, `language`, `count`, `excerpts`): stored material only, as sentences to speak. Also open to a device paired as `lilt` (scope `lilt`), which needs its own pairing code |
 | Search | `GET /search?q&limit` (cards with a snippet; matched words between `\u0002` and `\u0003`) |
 | Investigations | `POST /cases` (form: `photo`, `taken_at`, `note`, `since`, `lat`, `lng`), `GET /cases`, `GET /cases/today`, `GET /cases/:id`, `POST /cases/:id/{answer,angle,anyway,retry,drop,watch,reply}`, `PUT /cases/:id/contacts/:cid`, `POST /cases/:id/contacts/:cid/send`, `POST /cases/:id/update/{apply,skip}`, `GET /place?lat&lng` |
 | Desk | `GET /drafts/:id/desk`, `POST /drafts/:id/{rewrite,ask,question,weave,publish,unpublish,preview-link,corrections}`, `PATCH /drafts/:id/meta`, `POST /drafts/:id/versions/:vid/restore`, `GET/PATCH /photos/:id`, `PUT /photos/:id/public`, `POST /reader-notes/:id/done` |
@@ -317,7 +318,7 @@ JSON over `/api/*`, SSE where marked. Cookie session (`__Host-peppermint`, Secur
 
 **SSE contract:** every text event has an `id`; a lens may also send `status` (`{ text }`, what research is doing) and close with `done` carrying `material: "none"` when there was nothing to write; a reconnect with `Last-Event-ID` resumes from there. A text being generated is shared: a second reader joins the same generation instead of starting another. Errors arrive as an `error` event with a code (`no_llm`, `llm`), never as a broken stream.
 
-**Security:** every mutating request must come from our origin (`Origin`, or `Sec-Fetch-Site: same-origin`); every query filters by `owner_id`, and `tests/isolation.test.ts` tries each id-taking route across two accounts; Studio blocks are validated and may only cite the owner's stories; CSP allows only self; the setup link needs `PEPPERMINT_SETUP_TOKEN` and dies after the first passkey; a new reader starts with the default palate (`seedOwner` in `server/auth.ts`).
+**Security:** every mutating request must come from our origin (`Origin`, or `Sec-Fetch-Site: same-origin`); every query filters by `owner_id`, and `tests/isolation.test.ts` tries each id-taking route across two accounts; Studio blocks are validated and may only cite the owner's stories; CSP allows only self; the setup link needs `PEPPERMINT_SETUP_TOKEN` and dies after the first passkey; a new reader starts with an empty palate (`server/auth.ts`).
 
 ## 8. Runtime and deployment
 
@@ -335,7 +336,7 @@ JSON over `/api/*`, SSE where marked. Cookie session (`__Host-peppermint`, Secur
 | `PEPPERMINT_BACKUPS`, `PEPPERMINT_DIST` | beside the database, found | backup folder, built assets |
 | `PEPPERMINT_ADMIN_SOCKET` | unset | Unix socket for the admin API (below); on the server `/var/lib/peppermint/admin.sock` |
 
-- **Where it runs:** a small Linux server as `peppermint.service`: dynamic user, state in `/var/lib/peppermint`, 450 MB memory cap, low CPU and IO weight, localhost only. nginx on 443 switches by SNI and terminates `peppermint.kaleve.dev` itself (Let's Encrypt), letting only Cloudflare's addresses in, with buffering off for SSE. No login gate sits in front; the app's passkeys decide (`docs/accounts.md`), and `tests/open-surface.test.ts` holds the open surface. The app is listed on tools.kaleve.dev.
+- **Where it runs:** a small Linux server as `peppermint.service`: dynamic user, state in `/var/lib/peppermint`, 450 MB memory cap, low CPU and IO weight, localhost only. a Cloudflare tunnel ends TLS and reaches nginx on 127.0.0.1:8445, with buffering off for SSE. No login gate sits in front; the app's passkeys decide (`docs/accounts.md`), and `tests/open-surface.test.ts` holds the open surface. The app is listed in the fleet's `toolbox/zugang/apps.json`.
 - **Deploy:** `deploy/deploy.sh` builds a Linux binary (`bun build --compile --target=bun-linux-x64`), copies it with the assets, keeps the previous build as `.prev`, restarts and checks `/healthz`.
 - **Secrets:** `/etc/peppermint.env` (root, 0600): the setup token, the SMTP login for the briefing, and an API key or Claude Code token when Claude should run on the server.
 - **Admin socket:** the same `/api/` routes as the app, on a Unix socket only root and peppermint's user can open (0600). The header `x-peppermint-owner` names the account by id or name; `GET /accounts` lists them. Nothing on the network reaches it, so ssh to the box is the key. This is how Claude tunes an account's sources, filters, topics and rules: `ssh kaleve-home peppermint-api pareo POST /api/rules '{"action":"mute","kind":"topic","value":"Climate"}'`. A future MCP server wraps the same command. `tests/admin-socket.test.ts` holds it.
