@@ -1,5 +1,5 @@
 // Claude, served by one of two backends behind the same two functions (tagItems, streamLens):
-//  api: the Messages API over plain fetch with ANTHROPIC_API_KEY. Haiku 5.5 tags, Sonnet 5.5 steeps.
+//  api: the Messages API over plain fetch with ANTHROPIC_API_KEY. Haiku 5.5 tags, Sonnet 5.6 steeps.
 //  cli: Claude Code in headless mode (`claude -p`), billed to the logged-in subscription. Used when no key is set.
 // The subscription's OAuth token never goes into the API client; the CLI is the supported way to script it.
 import { mkdirSync } from "node:fs";
@@ -12,7 +12,7 @@ import { MOODS, MOTIF_NAMES, normalizeEmblem, type EmblemSpec } from "../shared/
 // classifies: translating, reading the agent's one-line request, naming what research still misses. In briefs,
 // scripts, the briefing and Studio it got facts wrong that Sonnet got right.
 export const SMALL_MODEL = "claude-haiku-5-5";
-export const LENS_MODEL = "claude-sonnet-5-5";
+export const LENS_MODEL = "claude-sonnet-5-6";
 export type Model = typeof SMALL_MODEL | typeof LENS_MODEL;
 /** Which model writes a lens. */
 export const lensModel = (lens: string): Model => lens === "translate" ? SMALL_MODEL : LENS_MODEL;
@@ -259,6 +259,7 @@ export async function askJSON<T = any>(system: string, user: string, schema: obj
   }, fb.betas)).json();
   if (r.stop_reason === "refusal") throw new Error("refused");
   if (r.stop_reason === "max_tokens") throw new Error("The answer ran too long.");
+  if (r.stop_reason === "schema_enforcement_failed") throw new Error("The answer did not match its schema.");
   const block = r.content?.find((b: any) => b.type === "text");
   return JSON.parse(block?.text ?? "null");
 }

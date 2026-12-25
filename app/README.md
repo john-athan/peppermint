@@ -48,7 +48,7 @@ and no mail. `docs/accounts.md` has the full rules.
 | `PEPPERMINT_ORIGIN` | `http://localhost:4317` | Public origin. Passkeys are bound to its host name, so set `https://peppermint.kaleve.dev` in production |
 | `PEPPERMINT_DB` | `data/peppermint.db` | SQLite file |
 | `PEPPERMINT_SETUP_TOKEN` | random, printed | Token for the first-run passkey link; it stops working once any passkey exists |
-| `ANTHROPIC_API_KEY` | none | Claude over the API: Haiku 5.5 tags every item, Sonnet 5.5 writes lenses, episodes and Studio text |
+| `ANTHROPIC_API_KEY` | none | Claude over the API: Haiku 5.5 tags every item, Sonnet 5.6 writes lenses, episodes and Studio text |
 | `PEPPERMINT_LLM` | auto | `api`, `cli` or `off` to force a backend |
 | `PEPPERMINT_CLAUDE_BIN` | `claude` on PATH | Claude Code binary for the subscription backend |
 | `PEPPERMINT_CLI_CONCURRENCY` | `2` | Claude Code processes for reading at once (tagging gets two more of its own) |

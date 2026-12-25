@@ -68,7 +68,7 @@ One process does all of it. A single user is the target, but every row carries `
 | **Svelte 5 (runes)** | Smallest runtime of the compiled frameworks: the whole client is 53.5 KB JS after brotli. Compiled by a 30-line Bun plugin, no Vite. |
 | **No other dependencies** | Svelte is the only package. Claude is two `fetch` calls in `server/llm.ts` (one JSON answer, one SSE stream); a test fails when `package.json` gains anything else. |
 | **Claude Haiku 5.5** for tagging | Runs on every item, so price and speed matter; structured output (`json_schema`) makes the result typed. |
-| **Claude Sonnet 5.5** for lenses, episodes and Studio | Runs only when the user asks; streamed. Sonnet writes well enough for rewriting given material and is faster and cheaper than Opus. |
+| **Claude Sonnet 5.6** for lenses, episodes and Studio | Runs only when the user asks; streamed. Sonnet writes well enough for rewriting given material and is faster and cheaper than Opus. |
 | **WebAuthn by hand** | Passkeys without a library, in the fleet's shared accounts module: WebCrypto verifies, a small CBOR reader takes the COSE key from the attestation. Keys from before the module are SPKI and still verify. |
 | **SSE, not WebSockets** | Server-to-client only, works through any proxy, resumes with `Last-Event-ID`. |
 | **Web Speech API** for Listen | The device's own voices: free, offline, no audio files. Speaking per sentence gives seeking, speed and chapters. A TTS API (ElevenLabs or similar) stays an option for studio-quality audio. |
