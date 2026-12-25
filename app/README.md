@@ -73,8 +73,8 @@ Secrets go in `/etc/peppermint.env` (root, 0600): the first-run setup token is c
 `deploy/after.sh` installs `peppermint-invite`, `peppermint-reset-passkeys` and `peppermint-members`, which run the
 accounts commands as the service's own user.
 
-Claude on the server runs on your subscription: Claude Code is installed at `/usr/local/bin/claude` (a release
-binary from downloads.claude.ai, checksum verified). Run `claude setup-token` on your own machine, put
+Claude on the server runs on your subscription: Claude Code is installed at `/usr/local/bin/claude` and
+updates itself nightly (`toolbox/home/claude`). Run `claude setup-token` on your own machine, put
 `CLAUDE_CODE_OAUTH_TOKEN=…` into `/etc/peppermint.env` on the server and `systemctl restart peppermint`. Until the
 token is there, Claude counts as off. An API key (`ANTHROPIC_API_KEY`) also works but bills per use.
 
