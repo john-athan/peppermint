@@ -35,6 +35,8 @@ export const MESSAGES = {
     tooLarge: "Die Anfrage ist zu groß.",
     codeInvalid: "Der Code ist ungültig oder abgelaufen.",
     needsDeviceToken: "Ein Gerätetoken ist nötig.",
+    windowGone: "Diese Anfrage ist abgelaufen. Öffne das Fenster in der App noch einmal.",
+    windowOther: "Dieser Passkey gehört einer anderen Person als das Gerät.",
     firstName: "Ich",
   },
   en: {
@@ -66,6 +68,8 @@ export const MESSAGES = {
     tooLarge: "The request is too large.",
     codeInvalid: "The code is wrong or has expired.",
     needsDeviceToken: "A device token is needed.",
+    windowGone: "This request has expired. Open the window in the app again.",
+    windowOther: "This passkey belongs to someone other than the device's owner.",
     firstName: "Me",
   },
 } as const satisfies Record<Lang, Record<string, string>>;

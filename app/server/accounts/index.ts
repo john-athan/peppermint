@@ -9,7 +9,7 @@
 //   const p = await accounts.principal(req);    // who is asking, for the app's routes
 import type { Database } from "bun:sqlite";
 import { timingSafeEqual } from "node:crypto";
-import type { AccountDevice, AccountLink, AccountLinkPreview, AccountMe, AccountMember, AccountPasskey, AccountRole, AccountSession, AccountState, LinkPurpose } from "../../shared/accounts";
+import type { AccountDevice, AccountLink, AccountLinkPreview, AccountMe, AccountMember, AccountPasskey, AccountRole, AccountSession, AccountState, AccountWindow, LinkPurpose } from "../../shared/accounts";
 import { MESSAGES, type Lang, type MessageKey } from "./messages";
 import { AuthError, b64u, randomToken, sha256, sha256hex, verifyAssertion, verifyRegistration, type Rp } from "./webauthn";
 
@@ -42,6 +42,9 @@ export type AccountsConfig = {
   devices?: Record<string, string>;
   /** These kinds need a code issued explicitly for that device kind. */
   explicitDeviceKinds?: readonly string[];
+  /** Device kinds with a library window of their own, and the page that approves one (docs/accounts.md, "A device's
+   *  own window"). None: a device never gets more than its scopes. */
+  windows?: { kinds: readonly string[]; path: string };
   /** Extra fields per device in GET /api/devices. */
   deviceInfo?: (id: number) => Record<string, unknown>;
   /** Called inside the transaction that creates an account, with the invite's request body (or the CLI's --key value). */
@@ -59,7 +62,7 @@ const LINK_MS: Record<Exclude<LinkPurpose, "setup">, number> = { join: 7 * DAY, 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no I, O, 0, 1
 const STATE_CHANGING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
-type Ceremony = { exp: number; kind: "register" | "login"; mode?: "setup" | "link" | "session"; account?: number; linkHash?: string };
+type Ceremony = { exp: number; kind: "register" | "login" | "window"; mode?: "setup" | "link" | "session"; account?: number; linkHash?: string; windowHash?: string };
 type Ctx = { req: Request; url: URL; p: Principal | null; m: RegExpExecArray; ip: string };
 type Handler = (c: Ctx) => Response | Promise<Response>;
 
@@ -204,12 +207,15 @@ export function createAccounts(cfg: AccountsConfig) {
   }
 
   const loginOptions = () => ({ challenge: newChallenge({ kind: "login" }), rpId: RP.id, userVerification: "required", timeout: 120_000, allowCredentials: [] });
-  async function loginVerify(cred: unknown): Promise<number> {
-    const { row, signCount } = await verifyAssertion(cred, RP, ch => takeChallenge(ch, "login"),
+  /** Checks a passkey's answer to a challenge of this kind; whose passkey it is, and what the challenge was made for. */
+  async function assertPasskey(cred: unknown, kind: "login" | "window"): Promise<{ account: number; ceremony: Ceremony }> {
+    let ceremony!: Ceremony;
+    const { row, signCount } = await verifyAssertion(cred, RP, ch => (ceremony = takeChallenge(ch, kind)),
       id => db.query("SELECT id, account_id, public_key, alg, sign_count FROM auth_passkey WHERE id = ?").get(id) as { id: string; account_id: number; public_key: Uint8Array; alg: number; sign_count: number } | null);
     db.query("UPDATE auth_passkey SET sign_count = ?, last_used_at = ? WHERE id = ?").run(signCount, now(), row.id);
-    return row.account_id;
+    return { account: row.account_id, ceremony };
   }
+  const loginVerify = async (cred: unknown) => (await assertPasskey(cred, "login")).account;
 
   /* ---------- sessions and principals ---------- */
   async function createSession(owner: number, kind: "browser" | "device", deviceId: number | null, ua: string | null) {
@@ -353,6 +359,55 @@ export function createAccounts(cfg: AccountsConfig) {
     return r.changes > 0;
   }
 
+  /* ---------- a device's own window (in memory: a restart only means asking again) ---------- */
+  // One open request per device. The device asks with its token, the person approves this one request with their
+  // passkey in a real browser, and the device picks up a browser session. The device token alone never gets there.
+  const windows = new Map<number, { hash: string; exp: number; approved: boolean }>();
+  const windowDevice = (id: number) => db.query(`SELECT d.name AS device, d.kind, d.account_id, a.name FROM auth_device d JOIN ${T} a ON a.id = d.account_id WHERE d.id = ? AND d.revoked_at IS NULL`).get(id) as { device: string; kind: string; account_id: number; name: string } | null;
+  async function askWindow(p: Principal | null) {
+    if (!p?.viaBearer || p.deviceId == null) throw no(401, "needsDeviceToken");
+    if (!cfg.windows!.kinds.includes(windowDevice(p.deviceId)?.kind ?? "")) throw no(403, "forbidden");
+    const token = randomToken(24), expiresAt = now() + 10 * MIN;
+    windows.set(p.deviceId, { hash: await sha256hex(token), exp: expiresAt, approved: false });
+    return { token, link: cfg.origin + cfg.windows!.path + "#" + token, expiresAt };
+  }
+  async function openWindow(token: unknown) {
+    if (typeof token !== "string" || !token || token.length > 200) throw no(404, "windowGone");
+    const hash = await sha256hex(token);
+    for (const [id, w] of windows) {
+      if (w.exp < now()) { windows.delete(id); continue; }
+      const d = w.hash === hash ? windowDevice(id) : null;
+      if (d) return { id, w, d };
+    }
+    throw no(404, "windowGone");
+  }
+  async function windowPreview(token: unknown): Promise<AccountWindow> {
+    const { w, d } = await openWindow(token);
+    return { device: d.device, name: d.name, expiresAt: w.exp };
+  }
+  async function windowOptions(token: unknown) {
+    const { w } = await openWindow(token);
+    return { ...loginOptions(), challenge: newChallenge({ kind: "window", windowHash: w.hash }) };
+  }
+  async function approveWindow(token: unknown, cred: unknown) {
+    const { w, d } = await openWindow(token);
+    const { account: who, ceremony } = await assertPasskey(cred, "window");
+    // the passkey signed for one request, and only the person the device belongs to can give it their library
+    if (ceremony.windowHash !== w.hash) throw no(403, "windowGone");
+    if (who !== d.account_id) throw no(403, "windowOther");
+    w.approved = true;
+  }
+  /** The session's token once the request is approved, null while it waits. Works once. */
+  async function claimWindow(p: Principal | null, token: unknown, agent: string | null): Promise<string | null> {
+    if (!p?.viaBearer || p.deviceId == null) throw no(401, "needsDeviceToken");
+    const { id, w } = await openWindow(token);
+    if (id !== p.deviceId) throw no(404, "windowGone");
+    if (!w.approved) return null;
+    windows.delete(id);
+    // it carries the device's id, so removing the device ends it (revokeDevice)
+    return createSession(p.owner, "browser", p.deviceId, agent);
+  }
+
   /* ---------- rate limits (in memory) ---------- */
   const hits = new Map<string, number[]>();
   /** True when this key has used up `max` calls in the last minute. Counts the call. */
@@ -469,6 +524,16 @@ export function createAccounts(cfg: AccountsConfig) {
       if (!p?.viaBearer || p.deviceId == null) throw no(401, "needsDeviceToken");
       return json({ ok: true }, 200, { "set-cookie": sessionCookie(await createSession(p.owner, "device", p.deviceId, ua(c.req))) });
     });
+    if (cfg.windows) {
+      route("POST", "/api/devices/window", async c => json(await askWindow(c.p)));
+      route("POST", "/api/devices/window/preview", async c => { throttle(c, "login", 10); return json(await windowPreview((await body(c.req)).token)); });
+      route("POST", "/api/devices/window/options", async c => { throttle(c, "login", 10); return json(await windowOptions((await body(c.req)).token)); });
+      route("POST", "/api/devices/window/approve", async c => { throttle(c, "login", 10); const b = await body(c.req); await approveWindow(b.token, b.credential); return json({ ok: true }); });
+      route("POST", "/api/devices/window/claim", async c => {
+        const s = await claimWindow(c.p, (await body(c.req)).token, ua(c.req));
+        return s ? json({ ok: true }, 200, { "set-cookie": sessionCookie(s) }) : json({ pending: true }, 202);
+      });
+    }
     route("GET", "/api/devices", c => {
       const p = browser(c.p);
       const rows = db.query("SELECT id, name, kind, scopes, created_at, last_seen_at, revoked_at FROM auth_device WHERE account_id = ? ORDER BY created_at DESC").all(p.owner) as any[];

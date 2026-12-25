@@ -62,6 +62,21 @@ makes a pairing code (8 characters without I, O, 0 or 1, ten minutes, once); the
 (`Authorization: Bearer`, stored hashed) with only its kind's scopes. A device never manages accounts. Removing a
 device ends its token and its sessions at once.
 
+### A device's own window
+
+A companion app on a computer may want to show the whole app in a window of its own. Its web view cannot use passkeys
+(macOS allows them only to apps signed by the domain's owner), and its device token must not open the library: a token
+that only uploads is worth much less to a thief. So the window gets a browser session, and a person gives it.
+
+| Step | Who | Why |
+| --- | --- | --- |
+| The app asks with its device token and opens `https://<host><path>#<token>` in the default browser | device | the token sits in the fragment, like a link's |
+| The page names the device; the person approves with their passkey | the device's owner | the passkey signs this one request, so a browser that is merely signed in is not enough |
+| The app, which has been asking, receives the session cookie once | the same device | the link's token is useless without the device token |
+
+A request lives ten minutes, in memory, one per device. The session carries the device's id: removing the device ends
+it, and the sessions list shows it under the device's name. `windows: { kinds, path }` in the config switches it on.
+
 ## API
 
 All JSON. Errors are `{ "error": "<a sentence for the person>" }` with a fitting status.
@@ -86,6 +101,9 @@ All JSON. Errors are `{ "error": "<a sentence for the person>" }` with a fitting
 | `POST /api/devices/pair`, `GET /api/devices`, `DELETE /api/devices/:id` | signed in | pairing codes and your devices. For a kind in `explicitDeviceKinds`, use `/api/devices/pair?kind=…`. Only that kind may claim its code. |
 | `POST /api/devices/claim {code, name, kind}` | a device | trades a code for a token |
 | `POST /api/devices/session` | a device token | a cookie with the device's scopes, for its own web view |
+| `POST /api/devices/window` | a device token of a kind in `windows` | `{ token, link, expiresAt }`: asks for a window |
+| `POST /api/devices/window/preview {token}`, `.../options {token}`, `.../approve {token, credential}` | anyone with the link; approving takes the owner's passkey | which device asks, the passkey options, the approval |
+| `POST /api/devices/window/claim {token}` | the device that asked | 202 while it waits, then once a browser session's cookie |
 
 ## On the server
 

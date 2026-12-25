@@ -46,7 +46,7 @@ beforeAll(() => {
   migrateAccounts(db, "people"); // idempotent
   A = createAccounts({
     db, table: "people", app: "Test", origin: ORIGIN, cookie: COOKIE, lang: "en", setupToken: "setup-secret",
-    devices: { phone: "upload", desk: "upload,export", reader: "read" }, explicitDeviceKinds: ["reader"], deviceInfo: () => ({ extra: 1 }),
+    devices: { phone: "upload", desk: "upload,export", reader: "read" }, explicitDeviceKinds: ["reader"], windows: { kinds: ["desk"], path: "/window" }, deviceInfo: () => ({ extra: 1 }),
     onCreate: (id, input) => { if (typeof input.colour === "string") db.query("UPDATE people SET colour = ? WHERE id = ?").run(input.colour, id); },
     onJoin: id => joined.push(id),
     hasData: id => !!db.query("SELECT 1 FROM things WHERE owner_id = ?").get(id),
@@ -246,6 +246,47 @@ describe("the whole group", () => {
       expect(device.token).toBeString();
       expect((await claim(code, "reader")).status).toBe(403);
       await call("DELETE", "/api/devices/" + device.deviceId, { cookie: adminCookie });
+    });
+    test("a window of its own: the owner's passkey approves one request, and only the device that asked gets the session", async () => {
+      const pair = async (kind: string) => { const { code } = await j(await call("POST", "/api/devices/pair", { cookie: adminCookie })); return j(await call("POST", "/api/devices/claim", { origin: null, json: { code, name: "Desk", kind } })) as Promise<{ token: string; deviceId: number }>; };
+      const desk = await pair("desk"), other = await pair("desk");
+      const ask = async (bearer: string) => { const r = await j(await call("POST", "/api/devices/window", { bearer })); expect(r.link).toBe(`${ORIGIN}/window#${r.token}`); return r.token as string; };
+      const claim = (bearer: string, token: string) => call("POST", "/api/devices/window/claim", { bearer, json: { token } });
+      const approve = async (token: string, k: Key, from = token) => call("POST", "/api/devices/window/approve", { json: { token, credential: await k.get(await j(await call("POST", "/api/devices/window/options", { json: { token: from } }))) } });
+      // who may ask: a device of a listed kind, never a browser or another kind
+      expect((await call("POST", "/api/devices/window", { bearer: phone.token })).status).toBe(403);
+      expect((await call("POST", "/api/devices/window", { cookie: adminCookie })).status).toBe(401);
+      expect((await call("POST", "/api/devices/window/preview", { json: { token: "nonsense" } })).status).toBe(404);
+
+      const token = await ask(desk.token);
+      expect(await j(await call("POST", "/api/devices/window/preview", { json: { token } }))).toMatchObject({ device: "Desk" });
+      expect((await claim(desk.token, token)).status).toBe(202);
+      // a signed-in browser alone, a login's answer, someone else's passkey, an answer to another request: none approves
+      expect((await call("POST", "/api/devices/window/approve", { json: { token }, cookie: adminCookie })).status).toBeGreaterThanOrEqual(400);
+      expect((await call("POST", "/api/devices/window/approve", { json: { token, credential: await admin.get(await j(await call("POST", "/api/auth/login/options"))) } })).status).toBe(400);
+      const guest = await Key.make(-7);
+      const g = await j(await call("POST", "/api/members", { cookie: adminCookie, json: { name: "Window guest" } }));
+      expect((await register(guest, tokenOf(g.link))).ver!.status).toBe(200);
+      expect((await approve(token, guest)).status).toBe(403);
+      const second = await ask(other.token);
+      expect((await approve(token, admin, second)).status).toBe(403);
+      expect((await claim(desk.token, token)).status).toBe(202);
+
+      expect((await approve(token, admin)).status).toBe(200);
+      expect((await claim(other.token, token)).status).toBe(404);
+      const got = await claim(desk.token, token), cookie = cookieOf(got)!;
+      expect(got.status).toBe(200);
+      expect((await claim(desk.token, token)).status).toBe(404);
+      expect(await j(await call("GET", "/api/auth/state", { cookie }))).toMatchObject({ loggedIn: true, device: false, me: { id: 1 } });
+      expect((await j(await call("GET", "/api/sessions", { cookie }))).find((x: any) => x.current)).toMatchObject({ kind: "browser", device: "Desk" });
+      // a new request replaces the open one
+      const first = await ask(desk.token); await ask(desk.token);
+      expect((await claim(desk.token, first)).status).toBe(404);
+      // removing the device ends its window
+      await call("DELETE", `/api/devices/${desk.deviceId}`, { cookie: adminCookie });
+      expect(await j(await call("GET", "/api/auth/state", { cookie }))).toMatchObject({ loggedIn: false });
+      await call("DELETE", `/api/devices/${other.deviceId}`, { cookie: adminCookie });
+      await call("DELETE", `/api/members/${g.member}`, { cookie: adminCookie });
     });
     test("revoking ends the token and its sessions", async () => {
       expect((await call("DELETE", `/api/devices/${phone.deviceId}`, { cookie: adminCookie })).status).toBe(200);

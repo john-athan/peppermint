@@ -24,4 +24,6 @@ export type AccountPasskey = { id: string; name: string; createdAt: number; last
 export type AccountSession = { id: string; kind: "browser" | "device"; device: string | null; createdAt: number; lastSeenAt: number; userAgent: string | null; current: boolean };
 /** Plus whatever the app adds per device (Monet: uploads, lastUpload). */
 export type AccountDevice = { id: number; name: string; kind: string; scopes: string[]; createdAt: number; lastSeenAt: number | null; revokedAt: number | null } & Record<string, unknown>;
+/** A device that asks for a window of its own, as the page that approves it shows it. */
+export type AccountWindow = { device: string; name: string; expiresAt: number };
 export type AccountPairing = { code: string; expiresAt: number };

@@ -3,7 +3,7 @@
 // Passkeys in the browser, for the accounts module's API: registration and login with the server's JSON options
 // (base64url), no library. Requests go through the app's own lib/api.ts.
 import { api } from "./api";
-import type { AccountLinkPreview } from "../../shared/accounts";
+import type { AccountLinkPreview, AccountWindow } from "../../shared/accounts";
 
 const dec = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
 const enc = (b: ArrayBuffer | null | undefined) => b ? btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") : undefined;
@@ -70,14 +70,25 @@ export async function register(name: string, token?: string): Promise<void> {
   await post("/api/auth/register/verify", { credential: { id: cred.id, rawId: enc(cred.rawId), type: cred.type, response }, name });
 }
 
-export async function login(): Promise<void> {
-  const o = await post("/api/auth/login/options");
+/** The passkey's answer to the server's options, as JSON. */
+async function assertion(o: any) {
   const cred = (await navigator.credentials.get({ publicKey: {
     ...o, challenge: dec(o.challenge), allowCredentials: (o.allowCredentials ?? []).map((c: any) => ({ ...c, id: dec(c.id) })),
   } })) as PublicKeyCredential;
   const r = cred.response as AuthenticatorAssertionResponse;
   const response = { clientDataJSON: enc(r.clientDataJSON), authenticatorData: enc(r.authenticatorData), signature: enc(r.signature), userHandle: enc(r.userHandle) };
-  await post("/api/auth/login/verify", { credential: { id: cred.id, rawId: enc(cred.rawId), type: cred.type, response } });
+  return { id: cred.id, rawId: enc(cred.rawId), type: cred.type, response };
+}
+
+export async function login(): Promise<void> {
+  await post("/api/auth/login/verify", { credential: await assertion(await post("/api/auth/login/options")) });
+}
+
+/** Which device asks for a window of its own. Throws the server's sentence when the request has expired. */
+export const previewWindow = (token: string) => post<AccountWindow>("/api/devices/window/preview", { token });
+/** Approves that one request with a passkey. This browser's own session, if there is one, plays no part in it. */
+export async function approveWindow(token: string): Promise<void> {
+  await post("/api/devices/window/approve", { token, credential: await assertion(await post("/api/devices/window/options", { token })) });
 }
 
 export const logout = () => post("/api/auth/logout");
