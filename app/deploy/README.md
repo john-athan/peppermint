@@ -38,7 +38,7 @@ A Bun + Svelte service on kaleve-home (monet, peppermint, anzeiger) is built and
 
 ## Adopting it in an app
 
-1. `oss sync-tooling <repo>` (the repo's fleet.json entry lists `{"kind": "bun-app", "dir": "app"}` under `tooling`).
+1. In the app's folder (the repo root or one below it): `mkdir -p deploy tools && touch deploy/deploy.sh tools/build-app.ts && git add deploy tools`. These two files are how oss-kit recognises a Bun app. Then `oss sync-tooling <repo>` fills them and adds the rest.
 2. Cut `build.ts` down to a `buildApp()` call. Build before and after, and compare `dist/` file by file.
 3. Write `deploy/app.env`, move the unit to `deploy/<name>.service`, the `location` blocks to `deploy/nginx.locations`, server-side extras to `setup.sh` and `after.sh`. Delete the old `deploy.sh` and `nginx.sh` copies (sync overwrites them).
 4. `deploy/nginx.sh` once, then `deploy/deploy.sh`, then `toolbox/home/verify`.
