@@ -266,6 +266,15 @@ def lib_dirs(libs: list[dict], name: str) -> list[Path]:
 # -- manifest ------------------------------------------------------------
 
 
+def read_manifest(path: Path, application_id: str) -> ET.Element:
+    """A manifest with ${applicationId} filled in; any other placeholder would reach the APK as it stands."""
+    text = path.read_text(encoding="utf-8").replace("${applicationId}", application_id)
+    left = sorted(set(re.findall(r"\$\{[^}]*\}", text)))
+    if left:
+        die(f"{path}: {', '.join(left)} is not supported, only ${{applicationId}} is")
+    return ET.fromstring(text)
+
+
 def merge_manifest(app: App, v: dict, libs: list[dict]) -> ET.Element:
     """main, overlaid by the variant's manifests, plus what the libraries declare."""
     main = app.module / "src" / "main" / "AndroidManifest.xml"
@@ -273,13 +282,12 @@ def merge_manifest(app: App, v: dict, libs: list[dict]) -> ET.Element:
         overlays = [app.module / v["conf"]["manifest"]]
     else:
         overlays = [s / "AndroidManifest.xml" for s in app.sets(v)[1:]]
-    root = ET.parse(main).getroot()
+    root = read_manifest(main, app.id)
     root.set("package", app.namespace)
     for path, wins in [(o, True) for o in overlays if o.exists()] + \
                       [(lib["dir"] / "AndroidManifest.xml", False) for lib in libs
                        if lib["dir"] and (lib["dir"] / "AndroidManifest.xml").exists()]:
-        text = path.read_text(encoding="utf-8").replace("${applicationId}", app.id)
-        other = ET.fromstring(text)
+        other = read_manifest(path, app.id)
         odd = {n.get(TOOLS + "node") for n in other.iter()} - {None, "merge", "remove"}
         if odd:
             die(f"{path}: tools:node={', '.join(sorted(odd))} is not supported")
