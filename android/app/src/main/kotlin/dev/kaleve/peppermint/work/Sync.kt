@@ -9,41 +9,44 @@ import dev.kaleve.device.Unauthorized
 import dev.kaleve.peppermint.core.*
 import dev.kaleve.peppermint.data.*
 import dev.kaleve.peppermint.play.Now
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.CancellationException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
 
 /**
  * One sync: report heard episodes, fetch the queue, download what is missing, drop what is gone, record the edition.
- * Unauthorized propagates to the worker (the phone is disconnected there); any other failure of one step leaves the
+ * Unauthorized propagates to the job (the phone is disconnected there); any other failure of one step leaves the
  * rest of the sync to carry on or to the next run.
  */
 class Sync(private val ctx: Context, private val api: Api, private val settings: Settings) {
     private val store = Store(ctx)
 
-    // the periodic and the one-off worker may start together: one sync at a time, or each deletes the other's .part
-    // files and edition folder
-    suspend fun run() = lock.withLock { withContext(Dispatchers.IO) {
-        retryHeard()
-        val raw = api.queue()
-        store.saveQueue(raw)
-        val queue = Queue.parse(raw)
-        settings.heardHere = settings.heardHere.intersect(queue.episodes.map { it.id }.toSet())
-        SyncState.changed()
-        episodes(queue)
-        // the episodes are done: a script that cannot be had now waits for the next run instead of failing this one
-        try { edition(queue) } catch (e: Unauthorized) { throw e } catch (_: IOException) {}
-    } }
+    // the periodic and the one-off job may start together: one sync at a time, or each deletes the other's .part
+    // files and edition folder. Blocks; a stopped job interrupts it (CancellationException, InterruptedException).
+    fun run() {
+        lock.lockInterruptibly()
+        try {
+            retryHeard()
+            val raw = api.queue()
+            ensureActive()
+            store.saveQueue(raw)
+            val queue = Queue.parse(raw)
+            settings.heardHere = settings.heardHere.intersect(queue.episodes.map { it.id }.toSet())
+            SyncState.changed()
+            episodes(queue)
+            // the episodes are done: a script that cannot be had now waits for the next run instead of failing this one
+            try { edition(queue) } catch (e: Unauthorized) { throw e } catch (_: IOException) {}
+        } finally { lock.unlock() }
+    }
+
+    private fun ensureActive() { if (Thread.currentThread().isInterrupted) throw CancellationException() }
 
     /** A heard report that failed earlier is sent again; an episode the server no longer knows needs no report. */
     private fun retryHeard() {
@@ -53,7 +56,7 @@ class Sync(private val ctx: Context, private val api: Api, private val settings:
         }
     }
 
-    private suspend fun episodes(queue: Queue) {
+    private fun episodes(queue: Queue) {
         store.episodes.mkdirs()
         store.episodes.listFiles { f -> f.name.endsWith(".part") }?.forEach { it.delete() }
         val plan = planEpisodes(queue.episodes.map { it.id }, store.onDisk(), Now.episodeId)
@@ -61,17 +64,17 @@ class Sync(private val ctx: Context, private val api: Api, private val settings:
         var used = store.onDisk().sumOf { it.bytes }
         val byId = queue.episodes.associateBy { it.id }
         for (id in plan.download) {
-            currentCoroutineContext().ensureActive()
+            ensureActive()
             if (!fitsBudget(used, 0)) break
             val ep = byId.getValue(id)
-            SyncState.downloading.value = id
+            SyncState.downloading = id
             SyncState.changed()
             try {
                 val target = File(store.episodes, "$id.${audioExtension(ep.audio)}")
                 used += download(ep.audio, target, MAX_BYTES - used)
             } catch (e: Unauthorized) { throw e
             } catch (e: IOException) { /* this one fails, the next may not */ }
-            finally { SyncState.downloading.value = null; SyncState.changed() }
+            finally { SyncState.downloading = null; SyncState.changed() }
         }
     }
 
@@ -80,7 +83,7 @@ class Sync(private val ctx: Context, private val api: Api, private val settings:
      * the device token: this connection is not the Api's. Redirects are followed by hand (http to https included).
      * Returns the bytes written; throws IOException when the file would pass [room].
      */
-    private suspend fun download(url: String, target: File, room: Long): Long {
+    private fun download(url: String, target: File, room: Long): Long {
         var u = URL(url)
         var c: HttpURLConnection
         var hops = 0
@@ -103,7 +106,7 @@ class Sync(private val ctx: Context, private val api: Api, private val settings:
             c.inputStream.use { input -> part.outputStream().use { out ->
                 val buf = ByteArray(64 * 1024)
                 while (true) {
-                    currentCoroutineContext().ensureActive()
+                    ensureActive()
                     val n = input.read(buf); if (n < 0) break
                     written += n
                     if (written > room) throw IOException("over budget")
@@ -119,11 +122,11 @@ class Sync(private val ctx: Context, private val api: Api, private val settings:
     }
 
     /** Records the edition when its (id, sig, language) is not the one on disk. */
-    private suspend fun edition(queue: Queue) {
+    private fun edition(queue: Queue) {
         val info = queue.edition ?: return
         val key = info.key(queue.lang)
         if (settings.editionKey == key && store.editionFiles().isNotEmpty()) return
-        SyncState.recording.value = true
+        SyncState.recording = true
         try {
             val parts = parseScript(api.editionScript(queue.lang))
             if (parts.isEmpty()) return
@@ -136,15 +139,19 @@ class Sync(private val ctx: Context, private val api: Api, private val settings:
             settings.editionKey = key
         } finally {
             store.editionTemp.deleteRecursively()
-            SyncState.recording.value = false
+            SyncState.recording = false
             SyncState.changed()
         }
     }
 
-    private companion object { val lock = Mutex() }
+    private companion object {
+        val lock = ReentrantLock()
+        /** A speech engine that never answers must not hold the lock for ever. */
+        const val SYNTHESIS_S = 120L
+    }
 
     /** Speaks every part with the phone's own voice into numbered WAV files, in script order. */
-    private suspend fun record(parts: List<ScriptPart>, locale: Locale, dir: File) {
+    private fun record(parts: List<ScriptPart>, locale: Locale, dir: File) {
         val tts = engine()
         try {
             val lang = tts.setLanguage(locale)
@@ -152,28 +159,33 @@ class Sync(private val ctx: Context, private val api: Api, private val settings:
             val max = TextToSpeech.getMaxSpeechInputLength() - 1
             var n = 0
             for (part in parts) for (piece in splitAtSentences(part.text, max)) {
-                currentCoroutineContext().ensureActive()
+                ensureActive()
                 synth(tts, piece, File(dir, "${n++}.wav"))
             }
         } finally { tts.shutdown() }
     }
 
-    private suspend fun engine(): TextToSpeech {
-        val status = CompletableDeferred<Int>()
-        val tts = TextToSpeech(ctx) { status.complete(it) }
-        if (status.await() != TextToSpeech.SUCCESS) { tts.shutdown(); throw IOException("no speech engine") }
+    private fun engine(): TextToSpeech {
+        var status = TextToSpeech.ERROR
+        val ready = CountDownLatch(1)
+        val tts = TextToSpeech(ctx) { status = it; ready.countDown() }
+        try { ready.await() } catch (e: InterruptedException) { tts.shutdown(); throw e }
+        if (status != TextToSpeech.SUCCESS) { tts.shutdown(); throw IOException("no speech engine") }
         return tts
     }
 
-    private suspend fun synth(tts: TextToSpeech, text: String, file: File) {
+    private fun synth(tts: TextToSpeech, text: String, file: File) {
         val id = UUID.randomUUID().toString()
-        val done = CompletableDeferred<Boolean>()
+        var ok = false
+        val done = CountDownLatch(1)
+        fun end(utterance: String?, success: Boolean) { if (utterance == id) { ok = success; done.countDown() } }
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
-            override fun onDone(utteranceId: String?) { if (utteranceId == id) done.complete(true) }
-            @Deprecated("Deprecated in Java") override fun onError(utteranceId: String?) { if (utteranceId == id) done.complete(false) }
-            override fun onError(utteranceId: String?, errorCode: Int) { if (utteranceId == id) done.complete(false) }
+            override fun onDone(utteranceId: String?) = end(utteranceId, true)
+            @Deprecated("Deprecated in Java") override fun onError(utteranceId: String?) = end(utteranceId, false)
+            override fun onError(utteranceId: String?, errorCode: Int) = end(utteranceId, false)
         })
-        if (tts.synthesizeToFile(text, Bundle(), file, id) != TextToSpeech.SUCCESS || !done.await() || !file.exists()) throw IOException("synthesis failed")
+        if (tts.synthesizeToFile(text, Bundle(), file, id) != TextToSpeech.SUCCESS || !done.await(SYNTHESIS_S, TimeUnit.SECONDS) || !ok || !file.exists())
+            throw IOException("synthesis failed")
     }
 }

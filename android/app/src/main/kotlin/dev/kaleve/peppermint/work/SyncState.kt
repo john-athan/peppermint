@@ -1,18 +1,21 @@
 package dev.kaleve.peppermint.work
 
-import kotlinx.coroutines.flow.MutableStateFlow
+import android.os.Handler
+import android.os.Looper
 
-/** What a running sync tells the screen. The worker and the activity share a process, so plain flows do. */
+/** What a running sync tells the screen. The job and the activity share a process, so a listener does. */
 object SyncState {
     /** Episode being downloaded right now. */
-    val downloading = MutableStateFlow<Long?>(null)
+    @Volatile var downloading: Long? = null
     /** The edition is being fetched or recorded. */
-    val recording = MutableStateFlow(false)
-    /** Bumped whenever files or the stored queue changed: the screen reads them again. */
-    val version = MutableStateFlow(0)
+    @Volatile var recording = false
     /** The server refused the token: the phone is no longer paired. */
-    val unauthorized = MutableStateFlow(false)
+    @Volatile var unauthorized = false
 
-    fun changed() { version.value += 1 }
-    fun reset() { downloading.value = null; recording.value = false; unauthorized.value = false; changed() }
+    /** Called on the main thread after any of this, the files or the stored queue changed. */
+    var listener: (() -> Unit)? = null
+    private val main = Handler(Looper.getMainLooper())
+
+    fun changed() { main.post { listener?.invoke() } }
+    fun reset() { downloading = null; recording = false; unauthorized = false; changed() }
 }

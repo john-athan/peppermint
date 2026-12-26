@@ -3,4 +3,5 @@
     <string name="app_name">peppermint</string>
     <string name="listen_short">Listen</string>
     <string name="listen_long">Listen</string>
+    <string name="now_playing">Now playing</string>
 </resources>

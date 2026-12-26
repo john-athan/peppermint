@@ -2,82 +2,74 @@ package dev.kaleve.peppermint.play
 
 import android.content.ComponentName
 import android.content.Context
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.core.content.ContextCompat
-import androidx.media3.common.C
-import androidx.media3.common.MediaItem
-import androidx.media3.common.Player
-import androidx.media3.session.MediaController
-import androidx.media3.session.SessionToken
-import com.google.common.util.concurrent.ListenableFuture
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.IBinder
 
 /**
- * The screen's handle on the PlaybackService: a MediaController, connected while the screen is visible. What the
- * mini player shows is compose state, filled from the player's events and [poll] for the moving position.
+ * The screen's handle on the PlaybackService: bound while the screen is visible. What the mini player shows is read
+ * from the player on each of its events ([onChange]) and by [poll] for the moving position.
  */
-class Remote(private val ctx: Context) {
-    var mediaId by mutableStateOf<String?>(null); private set
-    var title by mutableStateOf(""); private set
-    var subtitle by mutableStateOf(""); private set
-    var playing by mutableStateOf(false); private set
-    var positionMs by mutableStateOf(0L); private set
-    var durationMs by mutableStateOf(0L); private set
+class Remote(private val ctx: Context, private val onChange: () -> Unit) {
+    var mediaId: String? = null; private set
+    var title = ""; private set
+    var subtitle = ""; private set
+    var playing = false; private set
+    var positionMs = 0L; private set
+    var durationMs = 0L; private set
 
-    private var future: ListenableFuture<MediaController>? = null
-    private var controller: MediaController? = null
-    private var waiting: ((MediaController) -> Unit)? = null
+    private var service: PlaybackService? = null
+    private var bound = false
+    private var waiting: ((Playlist) -> Unit)? = null
 
-    private val listener = object : Player.Listener {
-        override fun onEvents(player: Player, events: Player.Events) = read(player)
+    private val connection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+            val s = (binder as PlaybackService.Local).service
+            service = s
+            s.listener = ::read
+            waiting?.invoke(s.player); waiting = null
+            read()
+        }
+        override fun onServiceDisconnected(name: ComponentName) { service = null }
     }
 
     fun connect() {
-        if (future != null) return
-        val f = MediaController.Builder(ctx, SessionToken(ctx, ComponentName(ctx, PlaybackService::class.java))).buildAsync()
-        future = f
-        f.addListener({
-            val c = runCatching { f.get() }.getOrNull() ?: run { future = null; return@addListener }
-            controller = c
-            c.addListener(listener)
-            read(c)
-            waiting?.invoke(c); waiting = null
-        }, ContextCompat.getMainExecutor(ctx))
+        if (!bound) bound = ctx.bindService(Intent(ctx, PlaybackService::class.java), connection, Context.BIND_AUTO_CREATE)
     }
 
     fun release() {
-        controller?.removeListener(listener)
-        future?.let { MediaController.releaseFuture(it) }
-        future = null; controller = null; waiting = null
+        service?.listener = null
+        if (bound) ctx.unbindService(connection)
+        bound = false; service = null; waiting = null
     }
 
-    private fun read(p: Player) {
-        mediaId = p.currentMediaItem?.mediaId
-        title = p.mediaMetadata.title?.toString() ?: ""
-        subtitle = p.mediaMetadata.artist?.toString() ?: ""
+    private fun read() {
+        val p = service?.player ?: return
+        val t = p.current
+        mediaId = t?.id
+        title = t?.title ?: ""
+        subtitle = t?.artist ?: ""
         playing = p.isPlaying
-        poll(p)
+        poll()
+        onChange()
     }
 
     /** Position and length, called while the screen shows the player. */
-    fun poll(p: Player? = controller) {
-        val c = p ?: return
-        positionMs = c.currentPosition.coerceAtLeast(0)
-        durationMs = c.duration.takeIf { it != C.TIME_UNSET } ?: 0
+    fun poll() {
+        val p = service?.player ?: return
+        positionMs = p.positionMs
+        durationMs = p.durationMs
     }
 
-    /** Plays [items] in order from the first one, starting [startMs] into it. */
-    fun play(items: List<MediaItem>, startMs: Long = 0) = with { c ->
-        c.setMediaItems(items, 0, startMs); c.prepare(); c.play()
-    }
+    /** Plays [tracks] in order from the first one, starting [startMs] into it. */
+    fun play(tracks: List<Track>, startMs: Long = 0) = with { it.play(tracks, startMs) }
 
-    fun toggle() = with { c -> if (c.isPlaying) c.pause() else c.play() }
-    fun back() = with { it.seekBack() }
-    fun forward() = with { it.seekForward() }
+    fun toggle() = with { it.toggle() }
+    fun back() = with { it.back() }
+    fun forward() = with { it.forward() }
 
-    private fun with(block: (MediaController) -> Unit) {
-        val c = controller
-        if (c != null) block(c) else { waiting = block; connect() }
+    private fun with(block: (Playlist) -> Unit) {
+        val s = service
+        if (s != null) block(s.player) else { waiting = block; connect() }
     }
 }

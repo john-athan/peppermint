@@ -2,7 +2,6 @@ import java.util.Properties
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 // The release key stays outside the repo (~/.config/peppermint-android). Its fingerprint is in the server's
@@ -12,8 +11,7 @@ val releaseKeys = File(System.getProperty("user.home"), ".config/peppermint-andr
 
 android {
     namespace  = "dev.kaleve.peppermint"
-    // Compose 1.13 needs API 37.1; targetSdk stays at 36, so runtime behaviour does not change.
-    compileSdk { version = release(37) { minorApiLevel = 1 } }
+    compileSdk    = 36
 
     defaultConfig {
         applicationId = "dev.kaleve.peppermint"
@@ -51,28 +49,13 @@ android {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
     }
-    buildFeatures { compose = true }
     sourceSets["main"].java.srcDir("src/main/kotlin")
     sourceSets["test"].java.srcDir("src/test/kotlin")
 }
 
 dependencies {
-    val bom = platform("androidx.compose:compose-bom:2026.12.00")
-    implementation(bom)
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-graphics")
-    implementation("androidx.compose.foundation:foundation")
-    implementation("androidx.activity:activity-compose:1.13.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
-    implementation("androidx.work:work-runtime:2.12.0")
-    // Trusted Web Activity: the app shows the web app in Chrome's engine (BrowseActivity)
-    implementation("androidx.browser:browser:1.10.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
-    // Playback: ExoPlayer in a MediaSessionService, so the lock screen, headphones and the notification control it
-    implementation("androidx.media3:media3-exoplayer:1.11.1")
-    implementation("androidx.media3:media3-session:1.11.1")
-    debugImplementation("androidx.compose.ui:ui-tooling")
-
+    // No libraries in the app beyond the Kotlin standard library: the screen, the player, the sync and the Trusted
+    // Web Activity are the platform's views, MediaPlayer, MediaSession, JobScheduler and Binder.
     // Everything under core/ is plain Kotlin: SSE lines, script parts, download plan, heard threshold.
     testImplementation("junit:junit:4.13.2")
 }

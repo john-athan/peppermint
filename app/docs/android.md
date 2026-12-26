@@ -4,12 +4,15 @@
 full screen (a Trusted Web Activity), with the same passkeys and session as Chrome. The app adds only what a browser
 on a phone does badly: listening.
 
-- **Podcasts with the screen off.** Episodes play in the app's own player (Media3), with lock screen and headphone
-  controls, and keep their place.
+- **Podcasts with the screen off.** Episodes play in the app's own player (the platform's MediaPlayer and MediaSession),
+  with lock screen and headphone controls, and keep their place.
 - **Offline.** On Wi-Fi the app downloads the newest episodes of the podcasts you follow and the episodes you saved,
   so the U-Bahn has something to play.
 - **The edition read aloud.** The app fetches the edition's script (the one the Listen page reads) and records it
   with the phone's own voice, so it is ready before you open anything.
+
+The app uses no library beyond the Kotlin standard library: framework views, MediaPlayer, MediaSession,
+JobScheduler and the Custom Tabs protocol over Binder. Keep it that way (junit, for the unit tests, is the exception).
 
 Monet's app is built the same way, and both share the plumbing from oss-kit's `android-device` kind
 (`android/app/src/main/kotlin/dev/kaleve/device/`: pairing, the token vault, the device API, the Trusted Web

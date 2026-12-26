@@ -3,5 +3,6 @@
     <style name="Theme.Peppermint" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">#FF071A10</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="android:colorAccent">#FF5FE39B</item>
     </style>
 </resources>
