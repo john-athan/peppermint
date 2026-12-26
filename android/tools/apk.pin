@@ -1,0 +1,5 @@
+# What apk.py builds with. Written by oss-kit from fleet.json "pins": change it there.
+kotlin=2.5.0
+kotlin_sha256=eed3e0c994d7588d27f74e80c5623a97118006d78ed2c5bb756af97903815a27
+build_tools=36.1.0
+java=21

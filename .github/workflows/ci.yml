@@ -40,14 +40,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # The runner image's Temurin and Android SDK; the Gradle wrapper's jar against Gradle's published checksum.
-      - name: JDK from the image, and a genuine Gradle wrapper
-        run: |
-          set -euo pipefail
-          home="JAVA_HOME_$(cat android/.java-version)_X64"
-          echo "JAVA_HOME=${!home:?the runner image has no such JDK}" >> "$GITHUB_ENV"
-          v=$(sed -n 's/^distributionUrl=.*gradle-\([0-9.]*\)-bin\.zip$/\1/p' android/gradle/wrapper/gradle-wrapper.properties)
-          sum=$(curl -fsSL "https://services.gradle.org/distributions/gradle-$v-wrapper.jar.sha256")
-          echo "$sum  android/gradle/wrapper/gradle-wrapper.jar" | sha256sum -c -
+      # tools/apk.py takes the JDK and the Android SDK from the runner image.
       - name: Validate
         run: tools/validate.sh android

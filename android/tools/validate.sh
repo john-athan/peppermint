@@ -4,4 +4,4 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-./gradlew --console=plain testDebugUnitTest lintDebug "$@"
+python3 tools/apk.py check "$@"

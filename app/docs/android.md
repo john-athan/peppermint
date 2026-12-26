@@ -12,7 +12,7 @@ on a phone does badly: listening.
   with the phone's own voice, so it is ready before you open anything.
 
 The app uses no library beyond the Kotlin standard library: framework views, MediaPlayer, MediaSession,
-JobScheduler and the Custom Tabs protocol over Binder. Keep it that way (junit, for the unit tests, is the exception).
+JobScheduler and the Custom Tabs protocol over Binder. Keep it that way (the unit tests use the build kit's own `org.junit`).
 
 Monet's app is built the same way, and both share the plumbing from oss-kit's `android-device` kind
 (`android/app/src/main/kotlin/dev/kaleve/device/`: pairing, the token vault, the device API, the Trusted Web
@@ -45,10 +45,13 @@ as its own file and plays them in order.
 
 ## Building and installing
 
+There is no Gradle: `tools/apk.py` (oss-kit's apk kit, `tools/apk-kit/README.md`) builds what `android/apk.json`
+says.
+
 ```sh
-android/tools/validate.sh                         # unit tests and lint
-cd android && ./gradlew assembleRelease           # signed with ~/.config/peppermint-android/keystore.properties
-adb install -r app/build/outputs/apk/release/app-release.apk
+cd android
+tools/validate.sh                         # unit tests, lint, release build
+python3 tools/apk.py install release      # signed with ~/.config/peppermint-android/keystore.properties
 ```
 
 The release key stays outside the repo, in `~/.config/peppermint-android/`. Its fingerprint is in

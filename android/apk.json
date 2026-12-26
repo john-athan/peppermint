@@ -1,0 +1,9 @@
+{
+  "applicationId": "dev.kaleve.peppermint",
+  "versionName": "0.1",
+  "versionCode": 1,
+  "minSdk": 36,
+  "targetSdk": 36,
+  "compileSdk": "36",
+  "keystore": "~/.config/peppermint-android/keystore.properties"
+}

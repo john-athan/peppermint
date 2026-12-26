@@ -23,7 +23,7 @@ for part in $parts; do
       step "app: the client builds"
       check sh -c 'cd app && bun run build.ts' ;;
     android)
-      step "android: lint and unit tests"
+      step "android: unit tests, lint and the release build"
       check android/tools/validate.sh ;;
     *) echo "unknown part: $part (app, android)"; exit 2 ;;
   esac
