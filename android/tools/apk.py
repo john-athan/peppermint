@@ -360,14 +360,18 @@ def aapt_link(app: App, v: dict, libs: list[dict], out: Path, proto: bool) -> Pa
     return target
 
 
-def kotlinc(app: App, sources: list[Path], classpath: list[Path], out: Path, scratch: Path) -> None:
-    """Kotlin first (it reads the Java sources), then javac on what is Java."""
+def kotlinc(app: App, sources: list[Path], classpath: list[Path], out: Path, scratch: Path,
+            friend: Path | None = None) -> None:
+    """Kotlin first (it reads the Java sources), then javac on what is Java.
+
+    `friend`: classes whose `internal` declarations these sources may use, as tests do."""
     out.mkdir(parents=True, exist_ok=True)
     cp = os.pathsep.join(str(p) for p in classpath)
     if any(f.suffix == ".kt" for f in sources):
         args = scratch / f"{out.name}.args"
         lines = ["-no-stdlib", "-no-reflect", "-jvm-target", app.pin["java"], "-module-name", "app",
-                 "-classpath", cp, "-d", str(out), *map(str, sources)]
+                 "-classpath", cp, "-d", str(out), *([f"-Xfriend-paths={friend}"] if friend else []),
+                 *map(str, sources)]
         args.write_text("".join('"%s"\n' % s.replace("\\", "\\\\").replace('"', '\\"') for s in lines),
                         encoding="utf-8")
         run([app.java(), "-Xmx2g", "-cp", app.kotlin() / "kotlin-compiler.jar",
@@ -608,7 +612,7 @@ def test(app: App, name: str) -> None:
     classes, libs, _ = compile_app(app, v, out)
     jars = [j for lib in libs + app.libs(v, test=True) for j in lib["jars"]] + app.stdlib()
     kit = files([KIT], (".java",))
-    kotlinc(app, sources + kit, [classes, *jars, app.android_jar()], out / "test-classes", out)
+    kotlinc(app, sources + kit, [classes, *jars, app.android_jar()], out / "test-classes", out, friend=classes)
     resources = [d for d in [tests / "resources", *(app.module / d for d in app.conf.get("testResources", []))]
                  if d.is_dir()]
     # android.jar last: its methods only throw, so a real org.json wins when apk.lock has one.
