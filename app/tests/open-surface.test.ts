@@ -83,6 +83,17 @@ test("a paired phone reaches the listening routes and nothing else", async () =>
   expect((await fetch(BASE + "/api/members", { headers: phone })).status).not.toBe(200);
 });
 
+test("an activity token reaches the activity feed, and the feed is the only route with that scope", async () => {
+  const { accounts } = await import("../server/auth");
+  db.query("INSERT INTO users (name, role, created_at) VALUES ('Feed', 'member', ?)").run(Date.now());
+  const token = (await accounts.cli(["connect", "activity", "--account", "Feed"]))!.trim().split(/\s+/).pop();
+  const headers = { authorization: `Bearer ${token}` };
+  expect(routes.filter(r => r.scope === "activity").map(r => `${r.method} ${r.path}`)).toEqual(["GET /api/activity"]);
+  expect((await fetch(BASE + "/api/activity", { headers })).status).toBe(200);
+  expect((await fetch(BASE + "/api/history", { headers })).status).toBe(401);
+  expect((await fetch(BASE + "/api/edition", { headers })).status).toBe(401);
+});
+
 test("a stranger cannot make the server read a big body: /@ and /share answer 413, a normal post still works", async () => {
   const { setSetting } = await import("../server/db");
   const owner = (db.query("INSERT INTO users (name, created_at) VALUES ('Writer', ?) RETURNING id").get(Date.now()) as { id: number }).id;

@@ -1,6 +1,6 @@
 // Today counts a card as viewed once it has been on screen and then scrolled more than 80 % out of view above the top.
 // The time it spent at least half visible goes with it. Viewed cards stay out of Today from the next load on; your
-// history page lists them. Nothing here leaves your own peppermint.
+// history page lists them. They stay in your peppermint; besides you, only a program you gave an activity token reads them.
 import { api } from "./api";
 
 type Track = { id: number; was: boolean; since: number | null; ms: number; done: boolean };

@@ -2,7 +2,7 @@
   import Skeleton from "../components/Skeleton.svelte";
   import Link from "../components/Link.svelte";
   // Your history: what you viewed on Today, opened, read and clicked, with reading time. It lives in your own
-  // peppermint, feeds only your palate, and you can download or clear it here.
+  // peppermint, feeds your palate, a program you gave an activity token can read it, and you can download or clear it here.
   import { toast } from "../lib/state.svelte";
   import { api } from "../lib/api";
   import { I } from "../lib/icons";
@@ -29,7 +29,7 @@
   </header>
   <div class="hist-head">
     <h1>History</h1>
-    <p>What you viewed, opened, read and clicked in the last 30 days. It stays in your peppermint and only tunes your palate.</p>
+    <p>What you viewed, opened, read and clicked in the last 30 days. It stays in your peppermint and tunes your palate; a program you gave an activity token can read it too.</p>
     {#if items}<div class="hist-stats"><span><b>{items.filter(h => h.seen).length}</b> viewed</span><span><b>{items.filter(h => h.opened).length}</b> opened</span><span><b>{dur(readMs)}</b> reading</span><span><b>{items.reduce((a, h) => a + h.clicks, 0)}</b> clicks</span></div>{/if}
     <div class="seg" role="group" aria-label="Show">
       {#each [["all", "All"], ["read", "Opened"], ["viewed", "Only viewed"]] as [k, l]}<button type="button" aria-pressed={filter === k} onclick={() => (filter = k as any)}>{l}</button>{/each}

@@ -5,7 +5,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . deploy/app.env
-H="${DEPLOY_HOST:-$SSH_HOST}"   # ssh alias in ~/.ssh/config; toolbox/home/README.md says how it is reached
+H="${DEPLOY_HOST:-${SSH_HOST:-$(git config deploy.host || true)}}"   # an ssh alias from ~/.ssh/config
+[[ -n "$H" ]] || { echo "no server named: git config deploy.host <ssh alias>" >&2; exit 1; }
 OUT=build-linux
 D="/tmp/$NAME.deploy"
 say() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }

@@ -103,6 +103,8 @@ All tables are `STRICT`, timestamps are epoch milliseconds, every user-owned row
 | `tasks` | what an agent request became | `dossier`, `probe`, `explain`, `link`; steps, result JSON, the story it made |
 | `proposals` | palate changes by the agent | `command` (applied at once) or `inference` (offered); the changes, the values they replaced (`before`), an edition preview |
 | `asks` | questions about one story | question, language, answer with quoted passages |
+| `usage` | time the app was in use | `(owner, day)` with `ms`; the day is Europe/Berlin |
+| `activity_log` | what would otherwise leave no trace | append-only: removed sources and rules, unsaved stories, deleted and edited drafts, stopped shares, a cleared history |
 
 **Migrations:** `schema_version` plus an ordered list in `db.ts`. A migration is append-only; an applied one is never edited.
 
@@ -301,7 +303,8 @@ JSON over `/api/*`, SSE where marked. Cookie session (`__Host-peppermint`, Secur
 | Edition | `GET /edition`, `GET /edition/cut`, `GET /harvest` (SSE progress), `POST /edition/rebuild` |
 | Stories | `GET /stories/:id`, `GET /stories/:id/original`, `GET /stories/:id/lens/:lens?lang&level` (SSE; lenses `brief`, `tldr`, `article` (the reader's article: researched, cited, with figures; `level` is ignored), `digest` (older retelling, still read by share pages), `translate`, `audio`, `video`, `discussion`, `update`), `GET /stories/:id/dig?k&s&q` (SSE; digging into sentence `s`: `k` is `true`, `data`, `who`, `explain` or `ask` with question `q`) |
 | Reading list | `GET /list` (saved stories; saving is the `pin` signal, removing `unpin`) |
-| History | `GET /history`, `GET /history/export` (JSON download), `DELETE /history` (signals only; palate weights stay) |
+| History | `GET /history`, `GET /history/export` (JSON download), `DELETE /history` (signals, time in the app and the activity log; palate weights stay; the clearing itself is noted) |
+| Activity | `GET /activity?day=YYYY-MM-DD` (also for a device with scope `activity`), `POST /activity/time` (`{ms}`, browsers only); see "Activity feed" below |
 | Creators | `GET /creators?kind=podcast|youtube&q` (Apple's podcast directory, YouTube's channel search or a pasted link/@handle; no account) |
 | Sources | `GET/POST /sources`, `PATCH/DELETE /sources/:id`, `GET /discover?q` |
 | Media | `GET /media/:key` (the owner's image copies) |
@@ -320,6 +323,29 @@ JSON over `/api/*`, SSE where marked. Cookie session (`__Host-peppermint`, Secur
 
 **Security:** every mutating request must come from our origin (`Origin`, or `Sec-Fetch-Site: same-origin`); every query filters by `owner_id`, and `tests/isolation.test.ts` tries each id-taking route across two accounts; Studio blocks are validated and may only cite the owner's stories; CSP allows only self; the setup link needs `PEPPERMINT_SETUP_TOKEN` and dies after the first passkey; a new reader starts with an empty palate (`server/auth.ts`).
 
+### Activity feed
+
+`GET /api/activity?day=YYYY-MM-DD` says what a reader did on one day. It is read-only, so that any program the reader gives a token can ask. A browser session reads its own day; a program uses a device token of kind `activity` (scope `activity`), which reaches this route and no other. The token comes from `peppermint connect activity [label] [--account <name>]`, is printed once, and ends when the device is removed on the Account page.
+
+```sh
+curl -H "authorization: Bearer $TOKEN" "https://example.com/api/activity?day=2026-12-25"
+```
+
+```json
+{"app":"peppermint","day":"2026-12-25","minutes":14,"lines":[{"text":"Stories read","n":3,"items":["Title (4 min)"]}],"alerts":[]}
+```
+
+| Field | Rule |
+|---|---|
+| `day` | a Europe/Berlin day (23 or 25 hours when the clocks change); default yesterday; anything else is a 400 |
+| `minutes` | whole minutes the app was visible and either touched in the last two minutes or playing sound; `null` when nothing was recorded |
+| `lines` | only those with `n` above 0, in the order below; `items` holds at most 5 strings of at most 90 characters |
+| `alerts` | "The reading history was cleared (N entries)", and "N sources were removed" from 10 on |
+
+The lines: `Stories read` (marked read, or 25 s of reading time and more; longest first), `Stories opened, not read`, `Stories seen in passing` (no items), `Liked`, `Disliked or hidden` (the last word on a story counts; a duel counts as neither), `Saved`, `Followed`, `Questions asked`, `Research started`, `Investigations`, `Drafts written or changed`, `Published`, `Shared links`, `Sources added`, `Rules added`, `Sources removed`, `Rules removed`, `Unsaved`, `Drafts deleted`, `Shares stopped`.
+
+The feed reads what is stored when it is asked. A source, rule, follow or share that was added and removed again shows only as removed (a follow: not at all), and reading entries of a story that left with its source are gone. Time reports sent while offline are lost. The history export holds the recorded time and the log.
+
 ## 8. Runtime and deployment
 
 | Env | Default | Purpose |
@@ -336,10 +362,10 @@ JSON over `/api/*`, SSE where marked. Cookie session (`__Host-peppermint`, Secur
 | `PEPPERMINT_BACKUPS`, `PEPPERMINT_DIST` | beside the database, found | backup folder, built assets |
 | `PEPPERMINT_ADMIN_SOCKET` | unset | Unix socket for the admin API (below); on the server `/var/lib/peppermint/admin.sock` |
 
-- **Where it runs:** a small Linux server as `peppermint.service`: dynamic user, state in `/var/lib/peppermint`, 450 MB memory cap, low CPU and IO weight, localhost only. a Cloudflare tunnel ends TLS and reaches nginx on 127.0.0.1:8445, with buffering off for SSE. No login gate sits in front; the app's passkeys decide (`docs/accounts.md`), and `tests/open-surface.test.ts` holds the open surface. The app is listed in the fleet's `toolbox/zugang/apps.json`.
+- **Where it runs:** a small Linux server as `peppermint.service`: dynamic user, state in `/var/lib/peppermint`, 450 MB memory cap, low CPU and IO weight, localhost only. a Cloudflare tunnel ends TLS and reaches nginx on 127.0.0.1:8445, with buffering off for SSE. No login gate sits in front; the app's passkeys decide (`docs/accounts.md`), and `tests/open-surface.test.ts` holds the open surface.
 - **Deploy:** `deploy/deploy.sh` builds a Linux binary (`bun build --compile --target=bun-linux-x64`), copies it with the assets, keeps the previous build as `.prev`, restarts and checks `/healthz`.
 - **Secrets:** `/etc/peppermint.env` (root, 0600): the setup token, the SMTP login for the briefing, and an API key or Claude Code token when Claude should run on the server.
-- **Admin socket:** the same `/api/` routes as the app, on a Unix socket only root and peppermint's user can open (0600). The header `x-peppermint-owner` names the account by id or name; `GET /accounts` lists them. Nothing on the network reaches it, so ssh to the box is the key. This is how Claude tunes an account's sources, filters, topics and rules: `ssh kaleve-home peppermint-api pareo POST /api/rules '{"action":"mute","kind":"topic","value":"Climate"}'`. A future MCP server wraps the same command. `tests/admin-socket.test.ts` holds it.
+- **Admin socket:** the same `/api/` routes as the app, on a Unix socket only root and peppermint's user can open (0600). The header `x-peppermint-owner` names the account by id or name; `GET /accounts` lists them. Nothing on the network reaches it, so ssh to the box is the key. This is how Claude tunes an account's sources, filters, topics and rules: `ssh <server> peppermint-api <account> POST /api/rules '{"action":"mute","kind":"topic","value":"Climate"}'`. A future MCP server wraps the same command. `tests/admin-socket.test.ts` holds it.
 - **Backups:** the scheduler writes a `VACUUM INTO` snapshot once a day and keeps the last 7; the database is the only state.
 
 ## 9. Guidelines

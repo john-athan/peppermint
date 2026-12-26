@@ -5,10 +5,11 @@
 #   peppermint-invite <name> [--admin]    a new reader and the link for their first passkey
 #   peppermint-reset-passkeys [name]      a one-hour link that replaces that reader's passkeys (a lost phone)
 #   peppermint-members                    who is here, their role, and open links
+#   peppermint-connect <kind> [label] [--account <name>]   a device token for a program, such as `activity`
 #   peppermint-api <account> <METHOD> <path> [json]   any /api/ route as that reader, through the admin socket
 #                                         (server/main.ts); `peppermint-api - GET /accounts` lists the accounts
 set -euo pipefail
-for cmd in invite reset-passkeys members; do
+for cmd in invite reset-passkeys members connect; do
   cat > "/usr/local/bin/peppermint-$cmd" <<WRAP
 #!/usr/bin/env bash
 [ \$EUID -eq 0 ] || { echo "run as root" >&2; exit 1; }

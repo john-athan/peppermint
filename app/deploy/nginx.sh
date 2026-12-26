@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Serve the app's host name on the home server: nginx on 127.0.0.1:$NGINX_PORT in front of the app on :$PORT.
 # oss-kit owns this file (templates/shared/bun-app/).
-#   deploy/nginx.sh             from the Mac: copies itself to kaleve-home and runs there
+#   deploy/nginx.sh             from the Mac: copies itself to the server and runs there
 # Safe to run again. The site's location blocks are deploy/nginx.locations, with @PORT@ for the app's port.
 #
-#   Cloudflare ── tunnel kaleve-home (toolbox/home/cloudflared-home.yml) ── 127.0.0.1:$NGINX_PORT nginx ── app :$PORT
+#   Cloudflare ── tunnel ── 127.0.0.1:$NGINX_PORT nginx ── app :$PORT
 #
 # TLS ends at Cloudflare and the tunnel only dials out, so this listener is plain HTTP on loopback: no certificate,
 # no Cloudflare allow list, no PROXY protocol.
@@ -13,7 +13,8 @@ cd "$(dirname "$0")"
 . ./app.env
 
 if [[ "${1:-}" != --here ]]; then
-  H="${DEPLOY_HOST:-$SSH_HOST}"; D="/tmp/$NAME.nginx"
+  H="${DEPLOY_HOST:-${SSH_HOST:-$(git config deploy.host || true)}}"; D="/tmp/$NAME.nginx"
+  [[ -n "$H" ]] || { echo "no server named: git config deploy.host <ssh alias>" >&2; exit 1; }
   ssh "$H" "rm -rf $D && mkdir -p $D"
   COPYFILE_DISABLE=1 tar --no-xattrs --exclude .DS_Store -cf - app.env nginx.sh nginx.locations | ssh "$H" "tar -C $D -xf -"
   ssh "$H" "bash $D/nginx.sh --here && rm -rf $D"

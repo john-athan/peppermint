@@ -249,6 +249,13 @@ const MIGRATIONS: string[] = [
   // 25: what a picture is, as Haiku saw it once: "photo", "graphic" (a chart, map or drawing) or "banner" (a logo, a
   // title card, promotional text); a banner never leads a story
   `ALTER TABLE media ADD COLUMN look TEXT;`,
+  // 26: the activity feed (server/activity.ts): time the app was in use per Berlin day, and an append-only log of what
+  // would otherwise leave no trace (removals, draft edits, a cleared history)
+  `CREATE TABLE usage (owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, day TEXT NOT NULL, ms INTEGER NOT NULL,
+     PRIMARY KEY (owner_id, day)) STRICT;
+   CREATE TABLE activity_log (id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     kind TEXT NOT NULL, ref INTEGER, name TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
+   CREATE INDEX activity_log_at ON activity_log(owner_id, at);`,
 ];
 
 db.exec("CREATE TABLE IF NOT EXISTS schema_version (v INTEGER NOT NULL)");

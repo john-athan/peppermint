@@ -3,6 +3,7 @@
 //  preview: the whole draft steeped into another form (LinkedIn post, TL;DR, podcast, Einfach)
 // Quotes carry the story and source they came from, so credit travels with every block.
 import { db, json, now } from "./db";
+import { draftChanged } from "./activity";
 import { CHART_RULE, streamText } from "./llm";
 import { normalize } from "../shared/chart";
 import { palateNote, storyMaterial } from "./lens";
@@ -78,6 +79,7 @@ export function saveDraft(owner: number, id: number, b: { blocks?: unknown; stat
   const t = Math.max(now(), cur.updated_at + 1);
   const r = db.query("UPDATE drafts SET blocks = ?, title = ?, status = ?, updated_at = ?, published_at = CASE WHEN ? = 'published' THEN coalesce(published_at, ?) ELSE published_at END WHERE id = ? AND owner_id = ? RETURNING *")
     .get(JSON.stringify(blocks), title, status, t, status, t, id, owner);
+  if (sig({ ...cur, blocks }) !== sig(cur)) draftChanged(owner, id, title);
   // a piece from an investigation keeps your own edits as versions too, at most one every quarter of an hour
   if (cur.investigation_id && Array.isArray(b.blocks)) {
     const last = db.query("SELECT created_at FROM draft_versions WHERE draft_id = ? AND by = 'you' ORDER BY id DESC LIMIT 1").get(id) as { created_at: number } | null;

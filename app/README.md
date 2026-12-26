@@ -39,7 +39,7 @@ and no mail. `docs/accounts.md` has the full rules.
 3. Invite on the Account page (the key on Today, or Account in the sidebar), or `peppermint invite <name>` on the
    server. The invite is a link that works once, within a week; send it over a messenger.
 4. A lost phone: an admin taps "New passkey" next to the person, which gives a link that replaces their passkeys. If
-   the only admin is locked out, `peppermint reset-passkeys <name>` on the server prints such a link (on kaleve-home it is the `peppermint-reset-passkeys` wrapper).
+   the only admin is locked out, `peppermint reset-passkeys <name>` on the server prints such a link (a deployed server has the `peppermint-reset-passkeys` wrapper for it).
 
 | Variable | Default | What it does |
 |---|---|---|
@@ -60,21 +60,21 @@ and no mail. `docs/accounts.md` has the full rules.
 ## Deploy
 
 ```sh
-deploy/deploy.sh   # builds a Linux binary, installs it on kaleve-home as a systemd service, checks /healthz
+deploy/deploy.sh   # builds a Linux binary, installs it on the server (`git config deploy.host <ssh alias>`) as a systemd service, checks /healthz
 ```
 
 The service (`deploy/peppermint.service`) runs as a dynamic user with a capped memory budget and listens on
-localhost only. `deploy/nginx.sh` (run once, again to refresh) writes the nginx site on kaleve-home: plain HTTP on
+localhost only. `deploy/nginx.sh` (run once, again to refresh) writes the nginx site on the server: plain HTTP on
 127.0.0.1:8445, the target of the Cloudflare tunnel (TLS ends at Cloudflare). Nothing else sits in front: the app's
-passkeys are the only gate, and `tests/open-surface.test.ts` lists everything a stranger can reach. It is listed as
-`eigen` in `~/sideprojects/toolbox/zugang/apps.json`. The scripts are oss-kit's bun-app template, configured by `deploy/app.env`;
-`deploy/README.md` explains it.
+passkeys are the only gate, and `tests/open-surface.test.ts` lists everything a stranger can reach. The scripts are
+oss-kit's bun-app template, configured by `deploy/app.env`; `deploy/README.md` explains it.
 Secrets go in `/etc/peppermint.env` (root, 0600): the first-run setup token is created there by the first deploy.
-`deploy/after.sh` installs `peppermint-invite`, `peppermint-reset-passkeys` and `peppermint-members`, which run the
-accounts commands as the service's own user.
+`deploy/after.sh` installs `peppermint-invite`, `peppermint-reset-passkeys`, `peppermint-members` and
+`peppermint-connect`, which run the accounts
+commands as the service's own user. `peppermint-connect activity [label]` prints a token for the activity feed.
 
 Claude on the server runs on your subscription: Claude Code is installed at `/usr/local/bin/claude` and
-updates itself nightly (`toolbox/home/claude`). Run `claude setup-token` on your own machine, put
+updates itself nightly. Run `claude setup-token` on your own machine, put
 `CLAUDE_CODE_OAUTH_TOKEN=…` into `/etc/peppermint.env` on the server and `systemctl restart peppermint`. Until the
 token is there, Claude counts as off. An API key (`ANTHROPIC_API_KEY`) also works but bills per use.
 
@@ -112,13 +112,14 @@ rescue, Listen, the Studio editor (suggestions, quotes, slash menu, previews, pu
 | `server/agent.ts` | The agent: one input becomes a dossier, a palate change, probes, an explanation or an item; Ask answers in the Reader |
 | `server/llm.ts` | Claude on the API or through Claude Code headless, behind `tagItems` and `streamText` |
 | `server/babelfisch.ts` | Read-only answers over stored material for Babelfisch, a device with its own `babelfisch` scope |
+| `server/activity.ts` | The activity feed: what a reader did on a day, for a program with an `activity` token (`docs/backend.md`, "Activity feed") |
 | `server/steep.ts` | Generate once, stream to every waiting reader, cache, resume with `Last-Event-ID` |
 | `server/lens.ts`, `server/listen.ts`, `server/studio.ts` | Lenses, the spoken episode, Studio drafts and their streams |
 | `server/investigate.ts`, `server/desk.ts`, `server/public.ts` | Investigations (photo and note to a researched piece), the editor's desk and publishing, the writer's public page under `/@handle` |
 | `server/notify.ts`, `server/push.ts`, `server/jmap.ts` | Notifications (Web Push by hand, email otherwise) and answers by mail |
 | `server/auth.ts`, `server/accounts/` | Who is asking: the fleet's accounts module (oss-kit, `docs/accounts.md`), configured for peppermint |
 | `client/` | Svelte 5 app: Today, Reader, Sources, Add source, Palate, Listen, Studio, Account |
-| `deploy/` | systemd unit, nginx site and deploy scripts for kaleve-home |
+| `deploy/` | systemd unit, nginx site and deploy scripts |
 | `shared/logo.mjs` | The sprig mark, generated as SVG |
 
 Dependencies: `svelte`, nothing else. Everything else is Bun and the web platform; `tests/deps.test.ts` keeps it that way.

@@ -348,9 +348,12 @@ export function createAccounts(cfg: AccountsConfig) {
     // one atomic UPDATE, so two devices cannot both claim a code
     const p = db.query("UPDATE auth_pairing SET used_at = ? WHERE code_hash = ? AND used_at IS NULL AND expires_at > ? RETURNING account_id").get(now(), hash, now()) as { account_id: number } | null;
     if (!p) throw no(403, "codeInvalid");
+    return addDevice(p.account_id, kind, name);
+  }
+  async function addDevice(owner: number, kind: string, name: unknown) {
     const token = randomToken(32);
     const d = db.query("INSERT INTO auth_device (account_id, name, kind, token_hash, scopes, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id")
-      .get(p.account_id, clean(name, 60) || kind, kind, await sha256hex(token), cfg.devices[kind], now()) as { id: number };
+      .get(owner, clean(name, 60) || kind, kind, await sha256hex(token), cfg.devices![kind], now()) as { id: number };
     return { token, deviceId: d.id };
   }
   function revokeDevice(owner: number, id: number): boolean {
@@ -561,8 +564,8 @@ export function createAccounts(cfg: AccountsConfig) {
     return null;
   }
 
-  /** `<app> invite <name> [--admin] [--key value ...]`, `<app> reset-passkeys [name]`, `<app> members`. Returns what
-   *  to print, or null when argv is not one of these. Throws with a usage line on a wrong call. */
+  /** `<app> invite <name> [--admin] [--key value ...]`, `<app> reset-passkeys [name]`, `<app> members`, and
+   *  `<app> connect <kind> [label] [--account name]` for a script that has no screen to pair on. Returns what to print, or null when argv is not one of these. Throws with a usage line on a wrong call. */
   async function cli(argv: string[], bin = cfg.app.toLowerCase()): Promise<string | null> {
     const [cmd, ...rest] = argv;
     if (cmd === "members") {
@@ -590,6 +593,15 @@ export function createAccounts(cfg: AccountsConfig) {
       const had = passkeyCount(a.id) > 0;
       const l = await makeLink(a.id, had ? "recover" : "join", null, HOUR);
       return `Open this link within an hour to make a new passkey for ${a.name}.${had ? " It replaces their existing passkeys and signs out their browsers." : ""}\n\n  ${l.link}`;
+    }
+    if (cmd === "connect") {
+      const kinds = Object.keys(cfg.devices ?? {}), kind = rest[0], at = rest.indexOf("--account");
+      const label = rest.slice(1, at < 0 ? undefined : at).join(" "), who = at < 0 ? null : rest.slice(at + 1).join(" ");
+      if (!kind || !kinds.includes(kind) || who === "") throw new Error(`usage: ${bin} connect <${kinds.join("|") || "kind"}> [label] [--account <name>]`);
+      const a = who ? byName(who) : db.query(`SELECT id, name, role FROM ${T} WHERE role = 'admin' ORDER BY id LIMIT 1`).get() as Row | null;
+      if (!a) throw new Error(who ? `nobody called ${who} here (see: ${bin} members)` : "nobody here yet: open the setup link from the first start");
+      const { token, deviceId } = await addDevice(a.id, kind, label);
+      return `Device ${deviceId} reads as ${a.name} with the scope ${cfg.devices![kind]}. The token is shown only now; ending the device in the app ends it:\n\n  ${token}`;
     }
     return null;
   }

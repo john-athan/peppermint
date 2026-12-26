@@ -3,6 +3,7 @@
 // request for new things becomes probes on Today. The model plans and writes (askJSON); the code here does every read
 // and write, so nothing it says reaches the database unchecked. Agent stories stay outside the scored edition.
 import { AGENT_STORIES, db, json, now } from "./db";
+import { logActivity } from "./activity";
 import { askJSON, hasLLM, SMALL_MODEL, streamText } from "./llm";
 import { topicsFor } from "./topics";
 import { decode, extract, get, host, pool, type RawItem } from "./connectors/util";
@@ -515,7 +516,7 @@ function revert(owner: number, before: PalateChange[]) {
       if (b.from == null) db.query("DELETE FROM affinities WHERE owner_id = ? AND kind = ? AND name = ?").run(owner, b.kind, b.name);
       else db.query("UPDATE affinities SET weight = ?, updated_at = ? WHERE owner_id = ? AND kind = ? AND name = ?").run(b.from, now(), owner, b.kind, b.name);
     } else {
-      if (b.from == null) db.query("DELETE FROM rules WHERE owner_id = ? AND kind = ? AND value = ?").run(owner, b.kind, b.value);
+      if (b.from == null) { if (db.query("DELETE FROM rules WHERE owner_id = ? AND kind = ? AND value = ?").run(owner, b.kind, b.value).changes) logActivity(owner, "rule", `${b.action} ${b.kind} ${b.value}`); }
       else db.query("UPDATE rules SET action = ? WHERE owner_id = ? AND kind = ? AND value = ?").run(b.from, owner, b.kind, b.value);
     }
   }

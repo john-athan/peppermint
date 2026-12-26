@@ -26,6 +26,7 @@ import { episodeStream } from "./listen";
 import { discussionFor, warmDiscussions } from "./discussion";
 import { DIG_KINDS, digStream, type DigKind } from "./dig";
 import * as agent from "./agent";
+import { activityExport, activityRoutes, clearHistory, englishTitle, logActivity, stopShare, unsave } from "./activity";
 import { judge, judgeDue, newsOf, rejudge } from "./judge";
 import { MARK, searchStories } from "./search";
 import { weatherCode } from "./weather";
@@ -358,7 +359,7 @@ route("POST", "/api/stories/:id/share", async ({ req, owner, params }) => {
   return J({ url: `${ORIGIN}/s/${r.code}` });
 });
 route("DELETE", "/api/stories/:id/share", ({ owner, params }) => {
-  db.query("DELETE FROM shares WHERE owner_id = ? AND story_id = ?").run(owner, Number(params.id));
+  stopShare(owner!, Number(params.id));
   return J({ ok: true });
 });
 route("GET", "/api/stories/:id/original", ({ owner, params }) => {
@@ -391,8 +392,8 @@ route("POST", "/api/signals", async ({ req, owner }) => {
   const moved = applySignal(owner!, sid, b.kind, { subjects: Array.isArray(b.subjects) ? b.subjects.slice(0, 6).map(String) : undefined, ...(ms ? { ms } : {}), ...(b.kind === "seen" && Number(b.ms) ? { ms: Math.min(600_000, Math.round(Number(b.ms))) } : {}) });
   // saving follows the story too (and un-saving ends only that follow, not one you chose)
   if (sid && b.kind === "pin") { db.query("INSERT OR IGNORE INTO pins (owner_id, story_id, at) VALUES (?, ?, ?)").run(owner, sid, now()); follow(owner!, sid, "save"); }
-  if (sid && b.kind === "unpin") { db.query("DELETE FROM pins WHERE owner_id = ? AND story_id = ?").run(owner, sid); unfollow(owner!, sid, "save"); }
-  if (sid && b.kind === "hide") db.query("DELETE FROM pins WHERE owner_id = ? AND story_id = ?").run(owner, sid);
+  if (sid && b.kind === "unpin") { unsave(owner!, sid); unfollow(owner!, sid, "save"); }
+  if (sid && b.kind === "hide") unsave(owner!, sid);
   if (sid && b.kind === "unhide") {
     const ed = db.query("SELECT id FROM editions WHERE owner_id = ? ORDER BY day DESC, CASE slot WHEN 'evening' THEN 1 ELSE 0 END DESC LIMIT 1").get(owner) as any;
     if (ed && db.query("SELECT 1 FROM edition_cut WHERE edition_id = ? AND story_id = ?").get(ed.id, sid)) {
@@ -419,14 +420,15 @@ route("POST", "/api/signals", async ({ req, owner }) => {
   return J({ ok: true, moved });
 });
 
-/* history: what you saw, opened, read and clicked; yours to read, download and clear, used for nothing but your palate */
+/* history: what you saw, opened, read and clicked; yours to read, download and clear. It tunes your
+ * palate, and a program you gave an activity token reads it too (server/activity.ts); nothing else uses it */
 function history(owner: number, days = 30) {
   const rows = db.query(`SELECT s.story_id, s.kind, s.meta, s.at, st.title, st.title_en, st.tags FROM signals s JOIN stories st ON st.id = s.story_id
     WHERE s.owner_id = ? AND s.at > ? ORDER BY s.at`).all(owner, now() - days * 86400_000) as any[];
   const by = new Map<number, any>();
   for (const r of rows) {
     const t = json<any>(r.tags, {});
-    const h = by.get(r.story_id) ?? by.set(r.story_id, { story_id: r.story_id, title: t.lang && t.lang !== "en" && r.title_en ? r.title_en : r.title, first: r.at, last: r.at, seen: false, opened: 0, read_ms: 0, clicks: 0, lenses: [] as string[], verdict: null as string | null, pinned: false }).get(r.story_id);
+    const h = by.get(r.story_id) ?? by.set(r.story_id, { story_id: r.story_id, title: englishTitle(t.lang, r.title, r.title_en), first: r.at, last: r.at, seen: false, opened: 0, read_ms: 0, clicks: 0, lenses: [] as string[], verdict: null as string | null, pinned: false }).get(r.story_id);
     h.last = r.at;
     const m = json<any>(r.meta, {});
     if (r.kind === "seen") h.seen = true;
@@ -447,11 +449,10 @@ route("GET", "/api/history", ({ owner }) => {
 route("GET", "/api/history/export", ({ owner }) => {
   const signals = (db.query(`SELECT s.kind, s.value, s.meta, s.at, s.story_id, st.title FROM signals s LEFT JOIN stories st ON st.id = s.story_id WHERE s.owner_id = ? ORDER BY s.at`).all(owner) as any[])
     .map(r => ({ ...r, meta: json(r.meta, {}), at: new Date(r.at).toISOString() }));
-  return new Response(JSON.stringify({ exported_at: new Date().toISOString(), signals }, null, 1), { headers: { "content-type": "application/json", "content-disposition": `attachment; filename="peppermint-history.json"` } });
+  return new Response(JSON.stringify({ exported_at: new Date().toISOString(), signals, ...activityExport(owner!) }, null, 1), { headers: { "content-type": "application/json", "content-disposition": `attachment; filename="peppermint-history.json"` } });
 });
 route("DELETE", "/api/history", ({ owner }) => {
-  const n = db.query("DELETE FROM signals WHERE owner_id = ?").run(owner).changes;
-  return J({ deleted: n });
+  return J({ deleted: clearHistory(owner!) });
 });
 
 /* sources */
@@ -563,7 +564,8 @@ route("DELETE", "/api/sources/:id", ({ owner, params }) => {
     const touched = (db.query("SELECT DISTINCT story_id AS id FROM items WHERE source_id = ? AND owner_id = ? AND story_id IS NOT NULL").all(id, owner) as { id: number }[]).map(r => r.id);
     db.query("DELETE FROM lens_cache WHERE story_id IN (SELECT story_id FROM items WHERE source_id = ? AND owner_id = ?)").run(id, owner);
     db.query("DELETE FROM items WHERE source_id = ? AND owner_id = ?").run(id, owner);
-    db.query("DELETE FROM sources WHERE id = ? AND owner_id = ?").run(id, owner);
+    const gone = db.query("DELETE FROM sources WHERE id = ? AND owner_id = ? RETURNING name").get(id, owner) as { name: string } | null;
+    if (gone) logActivity(owner!, "source", gone.name);
     // a story left without reports would linger on Today and in search with no source and a 1970 date: it goes too
     // (agent stories have no items by design and stay); a story that still has reports from elsewhere is recounted
     const left = db.query("SELECT count(*) AS n FROM items WHERE story_id = ?"), agentOwned = db.query("SELECT 1 FROM tasks WHERE story_id = ?");
@@ -571,6 +573,8 @@ route("DELETE", "/api/sources/:id", ({ owner, params }) => {
       const n = (left.get(sid) as { n: number }).n;
       if (n) { db.query("UPDATE stories SET item_count = ? WHERE id = ?").run(n, sid); continue; }
       if (agentOwned.get(sid)) continue;
+      // saved or shared, it goes with its last source: that is a removal too
+      unsave(owner!, sid); stopShare(owner!, sid);
       for (const t of ["edition_items", "edition_cut", "signals"]) db.query(`DELETE FROM ${t} WHERE story_id = ?`).run(sid);
       db.query("DELETE FROM stories WHERE id = ? AND owner_id = ?").run(sid, owner);
     }
@@ -664,7 +668,11 @@ route("POST", "/api/rules", async ({ req, owner }) => {
   rejudge(owner!);
   return J({ ok: true, rules: rules(owner!) });
 });
-route("DELETE", "/api/rules/:id", ({ owner, params }) => { db.query("DELETE FROM rules WHERE id = ? AND owner_id = ?").run(Number(params.id), owner); return J({ ok: true, rules: rules(owner!) }); });
+route("DELETE", "/api/rules/:id", ({ owner, params }) => {
+  const gone = db.query("DELETE FROM rules WHERE id = ? AND owner_id = ? RETURNING action, kind, value").get(Number(params.id), owner) as { action: string; kind: string; value: string } | null;
+  if (gone) logActivity(owner!, "rule", `${gone.action} ${gone.kind} ${gone.value}`);
+  return J({ ok: true, rules: rules(owner!) });
+});
 route("POST", "/api/edition/rebuild", ({ owner }) => { const r = buildEdition(owner!); return J(r); });
 route("GET", "/api/duel", ({ owner }) => {
   const rows = db.query(`SELECT st.id, st.title, st.title_en, st.tags, st.item_count FROM stories st WHERE st.owner_id = ? AND st.last_at > ?
@@ -707,7 +715,11 @@ route("PUT", "/api/drafts/:id", async ({ req, owner, params }) => {
   if (r.conflict) return J({ error: "This draft changed in another window. Showing the newer version.", draft: r.conflict }, 409);
   return r.draft ? J(r.draft) : err(404, "Draft not found.");
 });
-route("DELETE", "/api/drafts/:id", ({ owner, params }) => { db.query("DELETE FROM drafts WHERE id = ? AND owner_id = ?").run(Number(params.id), owner); return J({ ok: true, drafts: listDrafts(owner!) }); });
+route("DELETE", "/api/drafts/:id", ({ owner, params }) => {
+  const gone = db.query("DELETE FROM drafts WHERE id = ? AND owner_id = ? RETURNING title").get(Number(params.id), owner) as { title: string } | null;
+  if (gone) logActivity(owner!, "draft", gone.title || "Untitled");
+  return J({ ok: true, drafts: listDrafts(owner!) });
+});
 route("GET", "/api/drafts/:id/preview/:form", ({ req, owner, params }) => {
   const d = getDraft(owner!, Number(params.id)); if (!d) return err(404, "Draft not found.");
   if (!FORMS[params.form]) return err(400, "Unknown form.");
@@ -833,6 +845,7 @@ route("GET", "/api/stories/:id/dig", ({ req, url, owner, params }) => {
 
 caseRoutes(route, ORIGIN);
 listenRoutes(route);
+activityRoutes(route);
 route("POST", "/api/babelfisch/read", async ({ req, owner }) => {
   let b: Record<string, any>; try { b = await readFields(req, 4096); } catch { return err(413, "Request too large."); }
   const result = babelfisch(owner!, b);
@@ -840,8 +853,9 @@ route("POST", "/api/babelfisch/read", async ({ req, owner }) => {
 }, false, "babelfisch");
 
 /* ---------- command line ---------- */
-// `peppermint invite <name> [--admin]`, `peppermint reset-passkeys [name]`, `peppermint members`: the accounts module's
-// commands against the live database. They print a link or a list and exit before any server or scheduler starts.
+// `peppermint invite <name> [--admin]`, `peppermint reset-passkeys [name]`, `peppermint members`,
+// `peppermint connect <kind> [label] [--account <name>]`: the accounts module's commands against the live database.
+// They print a link, a list or a token and exit before any server or scheduler starts.
 if (import.meta.main && process.argv.length > 2) {
   try {
     const out = await auth.accounts.cli(process.argv.slice(2));

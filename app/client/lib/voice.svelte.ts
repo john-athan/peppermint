@@ -191,6 +191,8 @@ export function sayNatural(text: string, rate: number, onend: () => void, upcomi
   }, () => { if (my === live) { natural.phase = ""; onfail?.(); } });
   return () => { if (my === live) { live++; natural.phase = ""; audio?.pause(); } };
 }
+/** Whether the natural voice is making sound right now. */
+export const sounding = () => !!audio && !audio.paused;
 export function stopNatural() { live++; natural.phase = ""; audio?.pause(); }
 export const pauseNatural = () => { if (audio && !audio.paused) { audio.pause(); return true; } return false; };
 export const resumeNatural = () => { if (audio && audio.paused && audio.src && !audio.ended) { audio.play().catch(() => {}); return true; } return false; };

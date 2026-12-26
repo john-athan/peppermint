@@ -111,7 +111,11 @@ All JSON. Errors are `{ "error": "<a sentence for the person>" }` with a fitting
 <app> invite <name> [--admin] [--<field> <value> ...]   a new person and their join link
 <app> reset-passkeys [name]                             a recovery link for one hour (the first admin without a name)
 <app> members                                           who is here, their role and state
+<app> connect <kind> [label] [--account <name>]         a device token for a script, printed once (the first admin without a name)
 ```
+
+`connect` is for a program that has no screen to pair on, such as a job that reads a feed. The token gets the scopes of
+its device kind and nothing more, and the person ends it like any device, in the app's list of devices.
 
 These run as the service user against the live database. The deploy installs wrappers for them
 (`<app>-invite`, `<app>-reset-passkeys`, `<app>-members`).

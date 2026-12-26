@@ -1,6 +1,6 @@
 # The bun-app template
 
-A Bun + Svelte service on kaleve-home (monet, peppermint, anzeiger) is built and deployed by files oss-kit owns.
+A self-hosted Bun + Svelte service is built and deployed by files oss-kit owns.
 `oss sync-tooling <repo>` writes them; change them in `oss-kit/templates/shared/bun-app/`, never in a repo.
 
 | File | What |
@@ -29,9 +29,9 @@ A Bun + Svelte service on kaleve-home (monet, peppermint, anzeiger) is built and
 | `PASSKEYS` | `yes` for an app with passkey accounts: the first deploy writes `/etc/<NAME>.env` with a setup token and prints the link. Leave it out for an app without a login. |
 | `HOST_NAME` | Public host name, for nginx `server_name` and the first-run setup link. |
 | `PORT` | The app's port on 127.0.0.1. Keep the unit's `PORT=` equal. |
-| `EXTRA_HOSTS` | Optional. More host names for the same nginx site, space-separated (kaleve's 🐌 page). |
-| `NGINX_PORT` | nginx's listener on 127.0.0.1, the tunnel's target in `toolbox/home/cloudflared-home.yml`. |
-| `SSH_HOST` | ssh alias of the server; `DEPLOY_HOST=...` overrides it for one run. |
+| `EXTRA_HOSTS` | Optional. More host names for the same nginx site, space-separated (a second public page). |
+| `NGINX_PORT` | nginx's listener on 127.0.0.1, the tunnel's target. |
+| `SSH_HOST` | Optional. ssh alias of the server. A public repo leaves it out and names the server only in the clone: `git config deploy.host <alias>`. `DEPLOY_HOST=...` overrides both for one run. |
 | `SYNC` | Optional. `"local-dir:/remote/dir ..."`, rsynced before the restart when the local folder exists. |
 | `SERVICE_USER` | Optional. Owner given to the synced folders, when the unit runs as a static user. |
 | `PUBLIC_URL`, `PUBLIC_EXPECT`, `PUBLIC_NOTE` | The check after the deploy and the status it must return; the note says why (for example "302 to the login" behind Access). |
@@ -41,4 +41,4 @@ A Bun + Svelte service on kaleve-home (monet, peppermint, anzeiger) is built and
 1. In the app's folder (the repo root or one below it): `mkdir -p deploy tools && touch deploy/deploy.sh tools/build-app.ts && git add deploy tools`. These two files are how oss-kit recognises a Bun app. Then `oss sync-tooling <repo>` fills them and adds the rest.
 2. Cut `build.ts` down to a `buildApp()` call. Build before and after, and compare `dist/` file by file.
 3. Write `deploy/app.env`, move the unit to `deploy/<name>.service`, the `location` blocks to `deploy/nginx.locations`, server-side extras to `setup.sh` and `after.sh`. Delete the old `deploy.sh` and `nginx.sh` copies (sync overwrites them).
-4. `deploy/nginx.sh` once, then `deploy/deploy.sh`, then `toolbox/home/verify`.
+4. `deploy/nginx.sh` once, then `deploy/deploy.sh`.

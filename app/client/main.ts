@@ -4,13 +4,16 @@ import { app, go } from "./lib/state.svelte";
 import { installMotionTokens } from "./lib/motion";
 import { installKeys } from "./lib/keys";
 import { keepOffline, api } from "./lib/api";
-import { probe, natural, warm, download, onWifi } from "./lib/voice.svelte";
+import { probe, natural, warm, download, onWifi, sounding } from "./lib/voice.svelte";
+import { trackUsage } from "./lib/usage";
 installMotionTokens();
 installKeys();
 
 const boot = JSON.parse(document.getElementById("boot")?.textContent || "{}");
 Object.assign(app, { auth: !!boot.auth, setup: !!boot.setup, llm: !!boot.llm, lang: boot.lang === "de" ? "de" : "en", sources: boot.sources ?? 0, edition: boot.edition ?? null, harvest: boot.harvest ?? { last: null, next: null }, updates: boot.updates ?? [] });
 app.llmServer = app.llm;
+// time in the app, for the activity feed: counted and sent only while signed in
+if (app.auth) trackUsage(() => app.auth, sounding);
 // offline: Claude and harvesting wait; what this device kept stays readable. Back online, the reading list is kept fresh.
 function connection() { app.online = navigator.onLine; app.llm = app.llmServer && app.online; if (app.online) keepList(); }
 addEventListener("online", connection); addEventListener("offline", connection); connection();

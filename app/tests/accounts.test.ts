@@ -306,6 +306,16 @@ describe("the whole group", () => {
     await expect(A.cli(["invite"])).rejects.toThrow(/usage/);
     expect(await A.cli(["serve"])).toBeNull();
   });
+  test("the command line: connect gives a script a device token with that kind's scopes", async () => {
+    const out = (await A.cli(["connect", "desk", "Night", "job", "--account", "Me"]))!;
+    const token = out.trim().split(/\s+/).pop()!;
+    const p = (await A.principal(new Request(ORIGIN + "/", { headers: { authorization: `Bearer ${token}` } })))!;
+    expect(p.kind).toBe("device");
+    expect(A.can(p, "upload")).toBe(true);
+    expect(db.query("SELECT name, kind FROM auth_device WHERE id = ?").get(p.deviceId)).toEqual({ name: "Night job", kind: "desk" });
+    await expect(A.cli(["connect", "toaster"])).rejects.toThrow(/usage/);
+    await expect(A.cli(["connect", "desk", "x", "--account", "Nobody"])).rejects.toThrow(/nobody called/);
+  });
   test("login and registration are limited to 10 a minute per address", async () => {
     const codes: number[] = [];
     for (let i = 0; i < 12; i++) codes.push((await call("POST", "/api/auth/login/options", { ip: "10.200.0.1" })).status);

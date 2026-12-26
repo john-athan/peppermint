@@ -1,4 +1,4 @@
-# peppermint on kaleve-home, the laptop behind the Cloudflare tunnel. Under pressure peppermint is the one
+# peppermint on a small server behind a tunnel. Under pressure peppermint is the one
 # that yields: capped memory, first in line for the OOM killer, low CPU and IO weight. It listens on localhost
 # only; nginx (deploy/nginx.sh) is the tunnel's target for peppermint.kaleve.dev. No gate sits in front: the
 # app's own passkeys decide who gets in (docs/accounts.md).
