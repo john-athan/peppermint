@@ -216,6 +216,14 @@ class CodeField(context: Context, p: Palette, onChange: (String) -> Unit) : Edit
         setPadding(context.dp(16), 0, context.dp(16), 0)
         includeFontPadding = false
         style(true)
+        // a screen reader hears what the field is for, not only the example in it
+        accessibilityDelegate = object : View.AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.hintText = "Pairing code, like ABCD-EFGH"
+                if (info.isShowingHintText) { info.text = null; info.isShowingHintText = false }
+            }
+        }
         addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}

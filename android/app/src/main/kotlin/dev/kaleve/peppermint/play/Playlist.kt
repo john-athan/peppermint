@@ -94,7 +94,8 @@ class Playlist(private val ctx: Context, private val events: Events) {
         update()
     }
 
-    fun toggle() = if (playWhenReady) pause() else play()
+    /** While another app has the audio the button shows Play, so it asks for the audio back. */
+    fun toggle() = if (playWhenReady && !interrupted) pause() else play()
 
     fun seekTo(ms: Long) {
         val p = mp ?: return

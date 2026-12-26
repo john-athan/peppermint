@@ -205,7 +205,9 @@ class Screen(private val ctx: Context, private val m: Model, private val p: Pale
             fun render(episodes: List<Episode>, ep: Episode) {
                 shown = episodes
                 name.show(ep.title)
-                name.weigh(if (m.remote.mediaId == ep.id.toString()) BOLD else MEDIUM)
+                val current = m.remote.mediaId == ep.id.toString()
+                name.weigh(if (current) BOLD else MEDIUM)
+                view.isSelected = current
                 val state = when { ep.id in m.onDisk -> "Downloaded"; ep.id == SyncState.downloading -> "Downloading"; else -> "Waiting" }
                 detail.show(listOfNotNull(ep.show.ifBlank { null }, formatLength(ep.duration), state).joinToString(", "))
             }
