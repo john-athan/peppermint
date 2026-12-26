@@ -13,6 +13,11 @@ test("package.json lists only the allowed dependencies", () => {
   expect(all.sort()).toEqual(ALLOWED);
 });
 
+test("bun.lock installs nothing but them", () => {
+  const lock = Bun.JSONC.parse(readFileSync(join(root, "bun.lock"), "utf8")) as { packages: object };
+  expect(Object.keys(lock.packages).sort(), "run: bun tools/prune-lock.ts").toEqual(ALLOWED);
+});
+
 test("source imports only allowed packages, bun:, node: and relative paths", () => {
   const files: string[] = [];
   const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (/\.(ts|mjs|js|svelte)$/.test(f)) files.push(p); } };
@@ -23,6 +28,8 @@ test("source imports only allowed packages, bun:, node: and relative paths", () 
     const src = readFileSync(f, "utf8");
     for (const m of src.matchAll(/(?:^|[\s;])(?:import|export)\b[^"'`;]*?\bfrom\s*["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)|^\s*import\s*["']([^"']+)["']/gm)) {
       const spec = m[1] ?? m[2] ?? m[3];
+      // the build carries stand-ins for the helpers Svelte's runtime imports, as text (tools/build-app.ts)
+      if (f.endsWith("tools/build-app.ts") && /^(clsx|esm-env)(\/|$)/.test(spec)) continue;
       if (spec.startsWith(".") || spec.startsWith("/") || spec.startsWith("bun:") || spec.startsWith("node:") || spec === "bun") continue;
       const name = spec.startsWith("@") ? spec.split("/").slice(0, 2).join("/") : spec.split("/")[0];
       if (!ALLOWED.includes(name)) bad.push(`${f.slice(root.length + 1)}: ${spec}`);

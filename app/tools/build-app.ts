@@ -5,7 +5,7 @@
 // What it does: Svelte compiled through a small Bun plugin, one hashed bundle and one hashed stylesheet, the
 // service worker with its version and precache list filled in, the manifest, the icons, brotli and gzip variants
 // of every text asset, and dist/manifest.json, which tells the server what to serve with which content type.
-import { compile, compileModule } from "svelte/compiler";
+import { createRequire } from "node:module";
 import { mkdirSync, rmSync, writeFileSync, readFileSync, readdirSync, existsSync } from "node:fs";
 import { join, basename } from "node:path";
 import { brotliCompressSync, gzipSync, constants } from "node:zlib";
@@ -47,9 +47,33 @@ const MIME: Record<string, string> = {
 };
 export const mime = (f: string) => MIME[f.split(".").pop()!] ?? "application/octet-stream";
 
+// svelte is the only package installed: tools/prune-lock.ts keeps its own dependencies out of bun.lock. The
+// compiler that ships in the package is self-contained and is loaded by its path ("svelte/compiler" would
+// resolve to the unbundled sources, which want those packages). The runtime imports two tiny helpers, which are
+// these modules instead: clsx builds a class string, esm-env says where the code runs. They are loaded under the
+// paths the packages' own files would have, so chunk names come out the same as with the packages installed.
+const { compile, compileModule } = createRequire(import.meta.url)(join(import.meta.dir, "../node_modules/svelte/compiler/index.js")) as typeof import("svelte/compiler");
+const SHIMS: Record<string, string> = {
+  // clsx 2.1.1, MIT, Copyright (c) Luke Edwards (github.com/lukeed/clsx). Its published file, character for
+  // character: it is 388 bytes, and the bundle comes out as it did with the package installed.
+  clsx: `function r(e){var t,f,n="";if("string"==typeof e||"number"==typeof e)n+=e;else if("object"==typeof e)if(Array.isArray(e)){var o=e.length;for(t=0;t<o;t++)e[t]&&(f=r(e[t]))&&(n&&(n+=" "),n+=f)}else for(f in e)e[f]&&(n&&(n+=" "),n+=f);return n}export function clsx(){for(var e,t,f=0,n="",o=arguments.length;f<o;f++)(e=arguments[f])&&(t=r(e))&&(n&&(n+=" "),n+=t);return n}export default clsx;`,
+  // the modules of esm-env 1.2.2 (MIT, Copyright (c) Benjamin McCann) that a browser build reaches
+  "esm-env": `export { default as BROWSER } from 'esm-env/browser';
+export { default as DEV } from 'esm-env/development';
+export { default as NODE } from 'esm-env/node';`,
+  "esm-env/browser": `export default true;`,
+  "esm-env/development": `const node_env = globalThis.process?.env?.NODE_ENV;
+export default node_env && !node_env.toLowerCase().startsWith('prod');`,
+  "esm-env/node": `export default false;`,
+};
+
 const svelte = (dev: boolean): import("bun").BunPlugin => ({
   name: "svelte",
   setup(b) {
+    const at: Record<string, string> = { clsx: "clsx/dist/clsx.mjs", "esm-env": "esm-env/index.js", "esm-env/browser": "esm-env/true.js", "esm-env/development": "esm-env/dev-fallback.js", "esm-env/node": "esm-env/false.js" };
+    const where = (n: string) => join(import.meta.dir, "../node_modules", at[n]);
+    b.onResolve({ filter: /^(clsx|esm-env(\/.*)?)$/ }, ({ path }) => ({ path: where(path) }));
+    b.onLoad({ filter: /node_modules\/(clsx|esm-env)\// }, ({ path }) => ({ contents: SHIMS[Object.keys(at).find(n => where(n) === path)!], loader: "js" }));
     b.onLoad({ filter: /\.svelte$/ }, async ({ path }) => {
       const r = compile(await Bun.file(path).text(), { filename: basename(path), generate: "client", css: "injected", dev });
       return { contents: r.js.code, loader: "js" };
