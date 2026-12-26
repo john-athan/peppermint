@@ -1,11 +1,12 @@
 // Keeps the packages of our packages out of bun.lock. oss-kit owns this file (templates/shared/bun-app/tools/).
 //   bun tools/prune-lock.ts         rewrite bun.lock, after adding or bumping a package
+//   oss update <repo> --fix         the same for an open Dependabot PR, pushed to its branch (--merge does it too)
 //
 // Svelte declares 14 packages of its own, and none is needed: the compiler in the tarball is self-contained and
 // the build stands in for the two helpers the runtime imports (build-app.ts). Bun has no setting that skips a
 // package's dependencies, but `bun install --frozen-lockfile` installs what bun.lock lists and no more, checking
 // each sha512. So this removes every entry that package.json does not name. A version bump, by Dependabot or
-// `bun update`, lists them again: run this once more, the deps test reminds you.
+// `bun update`, lists them again, and the deps test fails until it is run once more.
 import { join } from "node:path";
 
 const file = join(import.meta.dir, "..", "bun.lock");

@@ -15,7 +15,7 @@ test("package.json lists only the allowed dependencies", () => {
 
 test("bun.lock installs nothing but them", () => {
   const lock = Bun.JSONC.parse(readFileSync(join(root, "bun.lock"), "utf8")) as { packages: object };
-  expect(Object.keys(lock.packages).sort(), "run: bun tools/prune-lock.ts").toEqual(ALLOWED);
+  expect(Object.keys(lock.packages).sort(), "run: bun tools/prune-lock.ts (for a Dependabot PR: oss update peppermint --fix)").toEqual(ALLOWED);
 });
 
 test("source imports only allowed packages, bun:, node: and relative paths", () => {
