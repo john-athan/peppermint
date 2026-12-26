@@ -5,11 +5,11 @@
     "": {
       "name": "peppermint",
       "dependencies": {
-        "svelte": "5.61.1",
+        "svelte": "5.63.0",
       },
     },
   },
   "packages": {
-    "svelte": ["svelte@5.61.1", "", {}, "sha512-2YU/U7NOZETqZwyug2CM/tGF361yMEq6XwRvs1pArKGUixpLTbPKUN8oFuDi26Vtzj0QDuullT3NEAuRW4j0FQ=="],
+    "svelte": ["svelte@5.63.0", "", {}, "sha512-tCXMsu5zRW6DY8VEoHUhC+FQrrq9zNWW0/TijEaP4RJVYildSl2M5MwWtYyE+NPBS45/sI571jeT6OGDH5Ts5Q=="],
   }
 }
