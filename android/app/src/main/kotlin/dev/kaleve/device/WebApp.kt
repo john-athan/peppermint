@@ -18,6 +18,8 @@ import java.util.Locale
 open class TabCallback {
     open fun onNavigationEvent(event: Int, extras: Bundle?) {}
     open fun onMessageChannelReady(extras: Bundle?) {}
+    /** The page said something: only the page of the origin the channel was asked for can. */
+    open fun onPostMessage(message: String) {}
 
     companion object {
         const val NAVIGATION_FINISHED = 2
@@ -109,7 +111,11 @@ private object CustomTabs {
                     to?.onMessageChannelReady(data.readTypedObject(Bundle.CREATOR))
                     reply?.writeNoException()
                 }
-                ON_POST_MESSAGE, ON_RELATIONSHIP_VALIDATION_RESULT -> reply?.writeNoException()
+                ON_POST_MESSAGE -> {
+                    data.readString()?.let { to?.onPostMessage(it) }
+                    reply?.writeNoException()
+                }
+                ON_RELATIONSHIP_VALIDATION_RESULT -> reply?.writeNoException()
                 EXTRA_CALLBACK_WITH_RESULT -> {
                     reply?.writeNoException()
                     reply?.writeTypedObject(null as Parcelable?, 0)
