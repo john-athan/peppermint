@@ -55,9 +55,9 @@ test("a chart becomes a well-formed SVG (and a PNG where a converter exists)", a
   if (png) expect([...png.slice(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
 });
 
-test("the email: linked headings, bold, lists, the chart inline, a plain-text part, an English subject", async () => {
+test("the email: linked headings, bold, lists, the chart inline, a plain-text part, the headline as subject", async () => {
   const m = await email(O, B, "https://pm.example");
-  expect(m.subject).toMatch(/^Your morning · Thursday 19 November$/);
+  expect(m.subject).toBe("Strike hits the S-Bahn");
   expect(m.html).toContain('<a href="https://pm.example/story/42"');
   expect(m.html).toContain("<b>Plan the commute.</b>");
   expect(m.html).toContain("<li");
@@ -65,6 +65,41 @@ test("the email: linked headings, bold, lists, the chart inline, a plain-text pa
   expect(m.text).toContain("STRIKE HITS THE S-BAHN\nhttps://pm.example/story/42");
   expect(m.text).toContain("[Delayed trains] Mon: 12, Tue: 18, Wed: 31");
   if (m.inline.length) expect(m.html).toContain('src="cid:chart1@peppermint"');
+});
+
+test("the first story is drawn only when it has no chart, and the drawing stays for the next look at the mail", async () => {
+  const png = new Uint8Array([137, 80, 78, 71]);
+  const asked: { title: string; text: string; lang: string }[] = [];
+  const drawer = async (s: { title: string; text: string; lang: "en" | "de" }) => (asked.push(s), { png, svg: "", alt: "A <still> train", width: 640, height: 420 });
+  await email(O, B, "https://pm.example", drawer);
+  const canDraw = !!(Bun.which("rsvg-convert") || Bun.which("vips")); // without a converter the chart is missing, too
+  expect(asked.length).toBe(canDraw ? 0 : 1);
+  asked.length = 0;
+  const plain = { ...B, day: "2026-11-20", text: "Lead.\n\n## Strike hits the S-Bahn {1}\nTrains stop from Thursday.\n\n## Second\nMore." };
+  expect((await email(O, plain, "https://pm.example")).html).not.toContain("lead@peppermint");
+  expect((await email(O, plain, "https://pm.example", async () => { throw new Error("offline"); })).html).not.toContain("lead@peppermint");
+  const m = await email(O, plain, "https://pm.example", drawer);
+  expect(asked).toEqual([{ title: "Strike hits the S-Bahn", text: "Trains stop from Thursday.", lang: "en" }]);
+  expect(m.html.match(/cid:lead@peppermint/g)?.length).toBe(1);
+  expect(m.html).toContain('alt="A &lt;still&gt; train"');
+  expect(m.inline.find(i => i.cid === "lead@peppermint")?.bytes).toEqual(png);
+  expect((await email(O, plain, "https://pm.example")).html).toContain("lead@peppermint"); // the preview after it
+  expect(asked.length).toBe(1);
+  expect((await email(O, { ...plain, day: "2026-11-21" }, "https://pm.example")).html).not.toContain("lead@peppermint");
+});
+
+test("the subject is the first story's headline: clean, one line, cut at a word, the day only without any story", async () => {
+  const subject = async (text: string) => (await email(O, { ...B, text }, "https://pm.example")).subject;
+  expect(await subject("Lead.\n\n## **Rail** strike,   day\ttwo {1}\nx\n\n## Second {1}\ny")).toBe("Rail strike, day two");
+  const long = await subject(`Lead.\n\n## ${"Fernwärme wird teurer, ".repeat(8)}sagt der Verband {1}\nx`);
+  expect(long.length).toBeLessThanOrEqual(110);
+  expect(long).toMatch(/(Fernwärme|wird|teurer)…$/);
+  const exact = "a".repeat(100) + " " + "b".repeat(9);
+  expect(await subject(`## ${exact}\nx`)).toBe(exact);
+  expect(await subject("Only a lead.")).toBe("Your morning · Thursday 19 November");
+  const m = await email(O, B, "https://pm.example");
+  expect(m.html).toContain('mso-hide:all">Rail strikes and a cheaper heat pump lead the morning.</div>');
+  expect(m.html).toMatch(/alt="Your morning briefing · Thursday 19 November"|>Thursday 19 November</);
 });
 
 test("the email survives mail apps: table skeleton, inline styles, dark mode, the Watch line as its own card, under Gmail's clip size", async () => {

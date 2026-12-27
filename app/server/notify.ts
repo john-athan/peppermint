@@ -4,6 +4,7 @@
 import { db, now, setting } from "./db";
 import { sendPush, vapidKeys, type PushSub } from "./push";
 import { send, validAddress } from "./mail";
+import { button, C, card, DISPLAY, esc, frame, type } from "./mailframe";
 
 export type Note = { title: string; body: string; url: string; tag?: string; publish?: number };
 
@@ -21,6 +22,12 @@ const origin = () => process.env.PEPPERMINT_ORIGIN ?? `http://localhost:${proces
 /** Sent notifications stay readable in tests and in the log. */
 export const sent: (Note & { owner: number; via: string; at: number })[] = [];
 
+/** A notification as a mail, for when no device took the push. */
+export function noticeMail(n: Pick<Note, "title" | "body">, link: string) {
+  const inner = `<h1 class="ink" style="margin:0 0 10px;${type(22, 800, C.ink, 1.25, DISPLAY)};letter-spacing:-.01em">${esc(n.title)}</h1><p class="ink" style="margin:0 0 18px;${type(16, 400, C.ink, 1.55)}">${esc(n.body)}</p>${button(link, "Open in peppermint")}`;
+  return { subject: n.title, text: `${n.body}\n\n${link}`, html: frame({ lang: "en", title: n.title, preview: n.body, rows: [card(`<div class="pad" style="padding:22px 24px 24px">${inner}</div>`)] }) };
+}
+
 export async function notify(owner: number, n: Note): Promise<"push" | "mail" | "none"> {
   const subs = db.query("SELECT endpoint, p256dh, auth FROM push_subs WHERE owner_id = ?").all(owner) as { endpoint: string; p256dh: string; auth: string }[];
   let ok = 0;
@@ -35,10 +42,8 @@ export async function notify(owner: number, n: Note): Promise<"push" | "mail" | 
   if (to && validAddress(to) && process.env.PEPPERMINT_NO_MAIL !== "1") {
     const link = new URL(n.url, origin()).toString();
     const from = process.env.PEPPERMINT_MAIL_FROM ?? `peppermint@${new URL(origin()).hostname.split(".").slice(-2).join(".")}`;
-    const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
     try {
-      await send({ from, to, subject: n.title, text: `${n.body}\n\n${link}`,
-        html: `<div style="font:16px/1.5 system-ui,sans-serif;max-width:560px"><p style="font-size:20px;font-weight:800;margin:0 0 8px">${esc(n.title)}</p><p>${esc(n.body)}</p><p><a href="${esc(link)}" style="display:inline-block;background:#12804c;color:#fff;padding:10px 16px;border-radius:12px;text-decoration:none;font-weight:700">Open in peppermint</a></p></div>` });
+      await send({ from, to, ...noticeMail(n, link) });
       remember(owner, n, "mail"); return "mail";
     } catch (e) { console.error("notify mail", (e as Error).message); }
   }

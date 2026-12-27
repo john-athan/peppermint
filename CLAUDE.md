@@ -65,6 +65,8 @@ Look here first. If something close exists, extend it; do not write a second one
 | Buttons | `.primary` (filled), `.ghost` (outlined, mint when `aria-pressed`), `.link-btn` (text); `.sm` for a 30 px pill, `.full` for the big one; `.danger` only recolours | button block in `client/app.css` |
 | Start an investigation (camera, shared photos, a reader's tip) | `openCapture(files?, note?)` opens the one `<CaptureSheet>` | `client/lib/capture.svelte.ts` |
 | Photos: shrink, read GPS/time, blur faces for the public copy, crops | `prepare`, `blurred`, `crop`, `here` | `client/lib/photo.ts`, `shared/exif.ts` |
+| An HTML email (briefing, subscriber and notification mail) | `frame`, `card`, `button`, `type`, `C`, `esc`; transport `send` | `server/mailframe.ts`, `server/mail.ts` |
+| A drawn picture for a mail | `draw` (Claude draws, code checks, never throws); owned by oss-kit, so change it there | `server/drawing/index.ts` |
 | Notifications on this device | `enablePush`, `push` state; server side `notify(owner, note)` | `client/lib/push.svelte.ts`, `server/notify.ts` |
 | Publishing a draft (checks, channels, when, Instagram slides) | `<PublishSheet>`, `<PhotoSheet>`; slides in `lib/slides.ts` | `client/components/` |
 | Form fields, toggles | `.field` (label + input), `.field-pre` (fixed prefix), `.switch` | `client/app.css` |

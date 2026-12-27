@@ -244,10 +244,10 @@ route("GET", "/api/briefing", ({ url, owner }) => {
 // write it now (and mail it when an address is set); the scheduler does the same each morning
 let composing = false;
 const briefTried = new Map<number, number>();
-async function morningBriefing(owner: number) {
+async function morningBriefing(owner: number, drawer?: briefing.LeadDrawer) {
   const p = editionPayload(owner);
   const b = await briefing.compose(owner, [...(p.updates ?? []), ...(p.edition?.cards ?? [])]);
-  if (b && setting(owner, "briefing_email", "")) await briefing.mailBriefing(owner, b, ORIGIN);
+  if (b && setting(owner, "briefing_email", "")) await briefing.mailBriefing(owner, b, ORIGIN, drawer);
   return b ? briefing.latest(owner, b.day) : null;
 }
 route("POST", "/api/briefing", async ({ owner }) => {
@@ -976,7 +976,7 @@ async function tick() {
       refreshBodies(u.owner_id).catch(() => {});
       agent.agentTick(u.owner_id).catch(() => {});
       // a failed attempt (Claude busy or limited) is tried again after half an hour, not every minute
-      if (briefing.due(u.owner_id) && !composing && Date.now() - (briefTried.get(u.owner_id) ?? 0) > 30 * 60_000) { briefTried.set(u.owner_id, Date.now()); composing = true; morningBriefing(u.owner_id).catch(e => console.error("briefing", e)).finally(() => { composing = false; }); }
+      if (briefing.due(u.owner_id) && !composing && Date.now() - (briefTried.get(u.owner_id) ?? 0) > 30 * 60_000) { briefTried.set(u.owner_id, Date.now()); composing = true; morningBriefing(u.owner_id, briefing.drawLead).catch(e => console.error("briefing", e)).finally(() => { composing = false; }); }
     }
     const b = backupIfDue(); if (b) { console.log("backup written:", b); pruneMedia(); }
   } catch (e) { console.error("tick", e); } finally { ticking = false; }

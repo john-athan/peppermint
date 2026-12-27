@@ -116,6 +116,8 @@ rescue, Listen, the Studio editor (suggestions, quotes, slash menu, previews, pu
 | `server/steep.ts` | Generate once, stream to every waiting reader, cache, resume with `Last-Event-ID` |
 | `server/lens.ts`, `server/listen.ts`, `server/studio.ts` | Lenses, the spoken episode, Studio drafts and their streams |
 | `server/investigate.ts`, `server/desk.ts`, `server/public.ts` | Investigations (photo and note to a researched piece), the editor's desk and publishing, the writer's public page under `/@handle` |
+| `server/mailframe.ts`, `server/mail.ts` | The one look of the briefing, subscriber and notification mail, and sending it over SMTP |
+| `server/drawing/` | A picture for the briefing's first story when it has none: Claude draws, code checks (oss-kit) |
 | `server/notify.ts`, `server/push.ts`, `server/jmap.ts` | Notifications (Web Push by hand, email otherwise) and answers by mail |
 | `server/auth.ts`, `server/accounts/` | Who is asking: the fleet's accounts module (oss-kit, `docs/accounts.md`), configured for peppermint |
 | `client/` | Svelte 5 app: Today, Reader, Sources, Add source, Palate, Listen, Studio, Account |

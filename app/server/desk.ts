@@ -5,7 +5,10 @@ import { db, json, now, setting, setSetting } from "./db";
 import { askJSON, SMALL_MODEL } from "./llm";
 import { getDraft, words } from "./studio";
 import { checkBlocks, langOf } from "./investigate";
-import { send, validAddress } from "./mail";
+import { send, validAddress, type Inline } from "./mail";
+import { button, C, card, DISPLAY, esc, frame, type } from "./mailframe";
+import { chartSvg, svgToPng } from "./chartsvg";
+import { normalize } from "../shared/chart";
 import type { Block, Draft, DraftMeta, DraftVersion, EditorNote, PieceStats, Profile, ReaderNote, Voice } from "../shared/types";
 
 export class DeskError extends Error { constructor(public status: number, message: string) { super(message); } }
@@ -278,9 +281,40 @@ export function previewLink(owner: number, id: number, origin: string) {
 }
 
 /* ---------- subscribers ---------- */
-const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const mailFrom = (origin: string) => process.env.PEPPERMINT_MAIL_FROM ?? `peppermint@${new URL(origin).hostname.split(".").slice(-2).join(".")}`;
 export const subscriberCount = (owner: number) => (db.query("SELECT count(*) AS n FROM subscribers WHERE owner_id = ? AND confirmed_at IS NOT NULL").get(owner) as { n: number }).n;
+
+export type ChartPicture = { png: Uint8Array; alt: string };
+/** The piece's first chart as PNG, for a mail without a photo. Null when there is none or it cannot be drawn. */
+export async function chartPicture(blocks: Block[], lang: string): Promise<ChartPicture | null> {
+  try {
+    for (const b of blocks) {
+      if (b.type !== "chart") continue;
+      const c = normalize(b.text);
+      if (!("chart" in c)) continue;
+      const png = await svgToPng(chartSvg(c.chart, lang));
+      return png && { png, alt: c.chart.title };
+    }
+  } catch (e) { console.error("subscriber mail picture", (e as Error).message); }
+  return null;
+}
+
+/** A new piece as one subscriber's mail: the public photo by its URL, else the chart inside the message. */
+export function subscriberMail(o: { author: string; title: string; paras: string[]; url: string; off: string; photo?: string | null; chart?: ChartPicture | null }): { subject: string; text: string; html: string; inline: Inline[] } {
+  const inline: Inline[] = !o.photo && o.chart ? [{ cid: "chart@peppermint", mime: "image/png", bytes: o.chart.png, name: "chart.png" }] : [];
+  const src = o.photo || (inline.length ? "cid:chart@peppermint" : "");
+  const img = src ? `<img src="${esc(src)}" width="550" alt="${esc(o.photo ? "" : o.chart!.alt)}" style="display:block;width:100%;max-width:550px;height:auto;border:0;${o.photo ? "border-radius:14px;" : ""}margin:0 0 16px">` : "";
+  const inner = `<p class="accent" style="margin:0 0 8px;${type(13, 800, C.mint, 1.3)};letter-spacing:.08em;text-transform:uppercase">${esc(o.author)}</p>
+<h1 class="ink" style="margin:0 0 16px;${type(28, 800, C.ink, 1.2, DISPLAY)};letter-spacing:-.01em">${esc(o.title)}</h1>${img}
+${o.paras.map(p => `<p class="ink" style="margin:0 0 14px;${type(16, 400, C.ink, 1.55)}">${esc(p)}</p>`).join("")}<div style="padding-top:4px">${button(o.url, "Weiterlesen")}</div>`;
+  const foot = `<tr><td align="center" style="padding:0 12px 10px"><p class="muted" style="margin:0;${type(12.5, 400, C.muted, 1.4)}">Du bekommst das, weil du ${esc(o.author)} folgst. <a href="${esc(o.off)}" class="muted" style="color:${C.muted}">Abmelden</a></p></td></tr>`;
+  return {
+    subject: o.title, inline,
+    text: `${o.title}\n\n${o.paras.join("\n\n")}\n\nWeiterlesen: ${o.url}\n\nAbmelden: ${o.off}`,
+    html: frame({ lang: "de", title: o.title, preview: o.paras[0] ?? "", rows: [card(`<div class="pad" style="padding:22px 24px 24px">${inner}</div>`), foot] }),
+  };
+}
+
 export async function mailSubscribers(owner: number, id: number, origin: string): Promise<number> {
   const d = need(owner, id); const prof = profile(owner);
   const subs = db.query("SELECT email, token FROM subscribers WHERE owner_id = ? AND confirmed_at IS NOT NULL").all(owner) as { email: string; token: string }[];
@@ -289,14 +323,12 @@ export async function mailSubscribers(owner: number, id: number, origin: string)
   const url = `${origin}/@${prof.handle}/${d.slug}`;
   const paras = d.blocks.filter(b => b.type === "p").slice(0, 2).map(b => b.text);
   const photo = d.meta?.photo ? `${origin}/@${prof.handle}/photo/${d.meta.photo}` : null;
+  const chart = photo ? null : await chartPicture(d.blocks, d.meta?.lang === "en" ? "en" : "de"); // drawn once for all
   let n = 0;
   for (const s of subs) {
     const off = `${origin}/@${prof.handle}/unsubscribe/${s.token}`;
-    const html = `<div style="font:17px/1.55 Georgia,serif;max-width:600px;color:#1b2a22"><p style="font:700 13px system-ui,sans-serif;color:#12804c;letter-spacing:.04em;text-transform:uppercase">${esc(prof.name)}</p>
-<h1 style="font:800 28px/1.15 system-ui,sans-serif;margin:6px 0 14px">${esc(d.title)}</h1>${photo ? `<img src="${esc(photo)}" alt="" style="width:100%;border-radius:14px">` : ""}
-${paras.map(p => `<p>${esc(p)}</p>`).join("")}<p><a href="${esc(url)}" style="display:inline-block;background:#12804c;color:#fff;padding:11px 18px;border-radius:12px;text-decoration:none;font:700 15px system-ui,sans-serif">Weiterlesen</a></p>
-<p style="font:12px system-ui,sans-serif;color:#4c6b58">Du bekommst das, weil du ${esc(prof.name)} folgst. <a href="${esc(off)}" style="color:#4c6b58">Abmelden</a></p></div>`;
-    try { await send({ from: mailFrom(origin), to: s.email, subject: d.title, text: `${d.title}\n\n${paras.join("\n\n")}\n\nWeiterlesen: ${url}\n\nAbmelden: ${off}`, html }); n++; }
+    const m = subscriberMail({ author: prof.name, title: d.title, paras, url, off, photo, chart });
+    try { await send({ from: mailFrom(origin), to: s.email, ...m }); n++; }
     catch (e) { console.error("subscriber mail", (e as Error).message); }
   }
   return n;

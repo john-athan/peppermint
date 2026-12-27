@@ -4,7 +4,7 @@
 import type { Card } from "../shared/types";
 import { db, json, now, setting } from "./db";
 import { HOUSE_STYLE, palateNote, readingLang, storyMaterial } from "./lens";
-import { CHART_RULE, hasLLM, streamText } from "./llm";
+import { CHART_RULE, DRAW_MODEL, hasLLM, streamText } from "./llm";
 import { slotNow } from "./palate";
 import { mailPicture } from "./media";
 import { iconFor } from "./images";
@@ -12,6 +12,8 @@ import { blocks, kpis, type LensBlock, type Run } from "../client/lib/lens";
 import { chartSvg, headerSvg, svgToPng } from "./chartsvg";
 import { iconSvg } from "../shared/logo.mjs";
 import { send, validAddress, type Inline } from "./mail";
+import { draw, type Asker, type Drawing } from "./drawing";
+import { button, C, card, DISPLAY, esc, frame, GAP, TABLE, type } from "./mailframe";
 
 export type Briefing = { day: string; text: string; stories: { n: number; id: number; img: string | null }[]; created_at: number; sent_at: number | null; error: string | null };
 export const MAX_STORIES = 8;
@@ -97,21 +99,8 @@ export function headingStory(s: string, stories: Briefing["stories"]): { title: 
 }
 
 // ---- the email ----
-// Built for the strictest reader: a fixed 600px table skeleton (Outlook lays out with Word), every style inline (the
-// Gmail app shows no <style> for IMAP accounts), the <style> block only adds dark mode and phone padding. Pictures and
-// charts travel inside the message by Content-ID (peppermint sits behind a login, links to images would not load),
-// photos as JPEG (Outlook shows no WebP), charts and the header as PNG at twice their size, on their own paper so
-// Gmail's dark mode, which recolours the HTML but not images, cannot make them unreadable. Gmail clips HTML over
-// 102 KB, so the weight is in the pictures, not the markup.
-const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+// The frame and its constraints (Outlook, Gmail, clip size) are in mailframe.ts.
 const runsHtml = (rs: Run[]) => rs.map(r => r.b ? `<b>${esc(r.s)}</b>` : esc(r.s)).join("");
-const C = { bg: "#e8f7ec", card: "#f7fdf8", ink: "#0f2a1b", muted: "#4c6b58", rule: "#c2e2cc", mint: "#12804c", soft: "#c9f0d8", track: "#daf1e1" };
-const DISPLAY = `ui-rounded,'SF Pro Rounded',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif`;
-const BODY = `-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif`;
-const type = (size: number, weight: number, color: string, lh = 1.5, family = BODY) => `font-family:${family};font-size:${size}px;line-height:${lh};font-weight:${weight};color:${color}`;
-const TABLE = `role="presentation" cellpadding="0" cellspacing="0" border="0"`;
-const GAP = `<tr><td height="14" style="font-size:0;line-height:0">&nbsp;</td></tr>`;
-const card = (inner: string, cls = "card", bg = C.card) => `<tr><td class="${cls}" style="background:${bg};border:1px solid ${C.rule};border-radius:20px">${inner}</td></tr>${GAP}`;
 const WATCH = /^\s*(?:\*\*)?(Watch|Im Blick)\s*:\s*(?:\*\*)?\s*/i;
 
 const WORDS = {
@@ -142,8 +131,34 @@ function byline(owner: number, storyId: number): { names: string[]; icon: string
   return { names, icon: icon?.startsWith("/api/media/") ? icon.slice(11) : null };
 }
 
-/** The briefing as an email: HTML with inline pictures and charts, and a plain-text part. */
-export async function email(owner: number, b: Briefing, origin: string): Promise<{ subject: string; html: string; text: string; inline: Inline[] }> {
+/** A heading as a subject line: one line without bold marks, cut at a word past 110 characters. */
+function subjectLine(title: string): string {
+  const t = title.replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+  if (t.length <= 110) return t;
+  const head = t.slice(0, 110), at = head.lastIndexOf(" ");
+  return `${head.slice(0, at > 0 ? at : 109).replace(/[\s,;:.·-]+$/, "")}…`;
+}
+
+/** Draws the lead story when it came without a picture. Null when Claude leaves it out, or it is not good or not ready in time. */
+export type LeadDrawer = (story: { title: string; text: string; lang: "en" | "de" }) => Promise<Drawing | null>;
+const DRAW_RULES = "It illustrates a news story. Never draw the face of a real person, a logo or a scene that would pass for a photo. When the story is about death, violence or someone's suffering, answer NONE.";
+export const drawLead: LeadDrawer = async s => {
+  const ask: Asker = async (system, parts, signal) => {
+    const images = parts.flatMap(p => "png" in p ? [{ mime: "image/png", bytes: p.png }] : []);
+    let out = "";
+    for await (const t of streamText(system, parts.flatMap(p => "text" in p ? [p.text] : []).join("\n\n"), { effort: "medium", maxTokens: 20_000, images, model: DRAW_MODEL, background: true })) { if (signal.aborted) break; out += t; }
+    return out;
+  };
+  const r = await draw({ story: s.title, facts: s.text, lang: s.lang, rules: DRAW_RULES }, ask, { limitMs: 180_000 });
+  if (!r.drawing) console.log(`briefing mail: no drawing, ${r.why}`);
+  return r.drawing;
+};
+/** The last drawing of each reader, so the page that shows the mail and a second send have it too, without drawing again. */
+const drawn = new Map<number, { day: string; title: string; pic: Drawing }>();
+
+/** The briefing as an email: HTML with inline pictures and charts, and a plain-text part. `drawer` draws the first story
+ *  when it has neither a photo nor a chart; it takes a minute or two, so only the scheduler passes one. */
+export async function email(owner: number, b: Briefing, origin: string, drawer?: LeadDrawer): Promise<{ subject: string; html: string; text: string; inline: Inline[] }> {
   const lang = readingLang(owner), w = lang === "de" ? WORDS.de : WORDS.en;
   const figs = kpis(b.text), bl: LensBlock[] = blocks("briefing", figs.text);
   const inline: Inline[] = [], text: string[] = [];
@@ -151,7 +166,7 @@ export async function email(owner: number, b: Briefing, origin: string): Promise
   const png = async (svg: string, name: string) => { const p = await svgToPng(svg); return p ? attach(`${name}@peppermint`, "image/png", p, `${name}.png`) : null; };
 
   // Claude's text in parts: the lead before the first heading, one section per heading, the closing "Watch:" line
-  type Sec = { title: string; id: number | null; img: string | null; body: string[]; plain: string[] };
+  type Sec = { title: string; id: number | null; img: string | null; body: string[]; plain: string[]; chart?: boolean };
   const lead: string[] = [], secs: Sec[] = [];
   let watch: string | null = null, charts = 0;
   for (const x of bl) {
@@ -164,6 +179,7 @@ export async function email(owner: number, b: Briefing, origin: string): Promise
     else if (x.t === "quote") { html = `<p class="muted" style="margin:0 0 12px;padding-left:14px;border-left:3px solid ${C.mint};${type(16, 400, C.muted, 1.5)}">${runsHtml(x.runs)}</p>`; plain = `> ${x.s}`; }
     else if (x.t === "chart" && x.chart) {
       const src = charts < 8 ? await png(chartSvg(x.chart, lang), `chart${++charts}`) : null;
+      if (src && sec) sec.chart = true;
       if (src) html = `<img src="${src}" width="552" alt="${esc(x.chart.title)}" style="display:block;width:100%;max-width:552px;height:auto;border:0;margin:6px 0 14px">`;
       plain = `[${x.chart.title}] ${x.chart.labels.map((l, i) => `${l}: ${x.chart!.series[0]?.values[i] ?? ""}`).join(", ")}`;
     }
@@ -176,7 +192,8 @@ export async function email(owner: number, b: Briefing, origin: string): Promise
   const minutes = Math.max(1, Math.round(b.text.split(/\s+/).length / 220));
   const d = new Date(`${b.day}T12:00:00Z`), loc = lang === "de" ? "de-DE" : "en-GB";
   const dayName = d.toLocaleDateString(loc, { weekday: "long", day: "numeric", month: "long" });
-  const subject = lang === "de" ? `Dein Morgen · ${dayName}` : `Your morning · ${dayName}`;
+  // the news is the subject; the day is drawn in the header
+  const subject = subjectLine(secs[0]?.title ?? "") || (lang === "de" ? `Dein Morgen · ${dayName}` : `Your morning · ${dayName}`);
   const rows: string[] = [];
 
   // header: drawn, with the date in text as its alt so nothing is lost when pictures are off
@@ -203,9 +220,13 @@ export async function email(owner: number, b: Briefing, origin: string): Promise
   for (const s of secs) {
     const link = s.id ? `${origin}/story/${s.id}` : null;
     let img = "", by = "";
-    if (s.img) {
-      const pic = await mailPicture(owner, s.img, 1200).catch(() => null);
-      if (pic) img = `<tr><td>${link ? `<a href="${link}">` : ""}<img src="${attach(`s${s.id}@peppermint`, pic.mime, pic.bytes, `story-${s.id}.${pic.mime.includes("png") ? "png" : "jpg"}`)}" width="598" alt="" style="display:block;width:100%;max-width:598px;height:auto;border:0;border-radius:19px 19px 0 0">${link ? "</a>" : ""}</td></tr>`;
+    const top = (src: string, alt: string) => `<tr><td>${link ? `<a href="${link}">` : ""}<img src="${src}" width="598" alt="${esc(alt)}" style="display:block;width:100%;max-width:598px;height:auto;border:0;border-radius:19px 19px 0 0">${link ? "</a>" : ""}</td></tr>`;
+    const photo = s.img ? await mailPicture(owner, s.img, 1200).catch(() => null) : null;
+    if (photo) img = top(attach(`s${s.id}@peppermint`, photo.mime, photo.bytes, `story-${s.id}.${photo.mime.includes("png") ? "png" : "jpg"}`), "");
+    else if (s === secs[0] && !s.chart) {
+      const known = drawn.get(owner);
+      const pic = known?.day === b.day && known.title === s.title ? known.pic : await drawer?.({ title: s.title, text: s.plain.join("\n\n"), lang: lang === "de" ? "de" : "en" }).catch(() => null);
+      if (pic) { drawn.set(owner, { day: b.day, title: s.title, pic }); img = top(attach("lead@peppermint", "image/png", pic.png, "picture.png"), pic.alt); }
     }
     if (s.id) {
       const bl2 = byline(owner, s.id);
@@ -236,28 +257,10 @@ export async function email(owner: number, b: Briefing, origin: string): Promise
   }
   if (parts.length) rows.push(card(`<div class="pad" style="padding:20px 24px 22px"><p class="accent" style="margin:0 0 12px;${type(12, 800, C.mint, 1.3)};letter-spacing:.1em;text-transform:uppercase">${esc(w.harvest)}</p>${parts.join("")}</div>`));
 
-  // a button that is a table cell, so Outlook draws it too
-  rows.push(`<tr><td align="center" style="padding:6px 0 10px"><table ${TABLE}><tr><td class="btn" align="center" style="background:${C.mint};border-radius:14px"><a href="${origin}/briefing" style="display:inline-block;padding:14px 26px;${type(16, 700, "#ffffff", 1.2)};text-decoration:none">${esc(w.open)}</a></td></tr></table>
+  rows.push(`<tr><td align="center" style="padding:6px 0 10px">${button(`${origin}/briefing`, w.open)}
 <p class="muted" style="margin:14px 0 0;${type(12.5, 400, C.muted, 1.4)}"><a href="${origin}/palate" class="muted" style="color:${C.muted}">${esc(w.foot)}</a></p></td></tr>`);
 
-  const html = `<!doctype html>
-<html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${esc(subject)}</title>
-<style>
-:root{color-scheme:light dark;supported-color-schemes:light dark}
-a{color:${C.mint}}
-@media (prefers-color-scheme:dark){
-.bg{background:#071a10!important}.card{background:#0d2618!important;border-color:#1d4029!important}.callout{background:#134a2c!important;border-color:#1d4029!important}
-.tile,.track{background:#123220!important}.fill{background:#5fe39b!important}
-.ink,.ink a,a.ink{color:#ddf7e6!important}.muted,a.muted{color:#8db39b!important}.accent,a.accent{color:#5fe39b!important}
-.btn{background:#5fe39b!important}.btn a{color:#04160b!important}}
-@media (max-width:480px){.pad{padding-left:18px!important;padding-right:18px!important}.outer{padding:12px 8px!important}}
-</style></head>
-<body class="bg" style="margin:0;padding:0;background:${C.bg}">
-<div style="display:none;max-height:0;overflow:hidden;mso-hide:all">${esc(lead.join(" ").slice(0, 140))}</div>
-<table ${TABLE} width="100%" class="bg" bgcolor="${C.bg}" style="background:${C.bg}"><tr><td class="outer" align="center" style="padding:24px 12px">
-<table ${TABLE} width="600" style="width:100%;max-width:600px">
-${rows.join("\n")}
-</table></td></tr></table></body></html>`;
+  const html = frame({ lang, title: subject, preview: lead.join(" "), rows });
   return { subject, html, text: `${text.join("\n\n")}\n\n${w.open}: ${origin}/briefing\n`, inline };
 }
 
@@ -267,12 +270,12 @@ export function previewHtml(m: { html: string; inline: Inline[] }): string {
 }
 
 /** Sends a briefing to the address in settings; records success or the server's refusal. */
-export async function mailBriefing(owner: number, b: Briefing, origin: string): Promise<string | null> {
+export async function mailBriefing(owner: number, b: Briefing, origin: string, drawer?: LeadDrawer): Promise<string | null> {
   const to = setting<string>(owner, "briefing_email", "");
   if (!to || !validAddress(to)) return "No email address for the briefing.";
   const from = process.env.PEPPERMINT_MAIL_FROM ?? `peppermint@${new URL(origin).hostname.split(".").slice(-2).join(".")}`;
   try {
-    const m = await email(owner, b, origin);
+    const m = await email(owner, b, origin, drawer);
     await send({ from, to, ...m });
     db.query("UPDATE briefings SET sent_at = ?, error = NULL WHERE owner_id = ? AND day = ?").run(now(), owner, b.day);
     return null;

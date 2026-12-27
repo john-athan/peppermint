@@ -267,6 +267,15 @@ Sonnet writes Studio blocks citing evidence ids) and `check` (Sonnet tests each 
 nothing carries becomes an unverified claim; up to three editor notes). Then a notification (`server/notify.ts`: Web Push
 from `server/push.ts`, email to the briefing address when no device takes it).
 
+**Mail.** The morning briefing (`server/briefing.ts`), a new piece to subscribers (`server/desk.ts`) and that
+notification share one frame (`server/mailframe.ts`: colours, dark mode, phone padding, cards, the button). The
+briefing's subject is the headline of its first story (the day only when there is none); a piece to subscribers shows
+its photo by public URL, else its first chart as a PNG inside the message, else no picture. When the briefing's first
+story has neither photo nor chart, the scheduler has Claude (Opus) draw one: `server/drawing` (shared with other apps,
+owned by oss-kit) checks the SVG and every number in it, renders it, shows it to Claude again and keeps it only when
+Claude does; otherwise the mail has none. A mail sent by hand does not wait for a drawing. The question to an office
+(`server/case-routes.ts`) is a plain personal letter and stays outside the frame.
+
 | Rule | Why |
 |---|---|
 | Every fact the case knows is a row in `evidence` with its kind and origin; blocks cite evidence ids, checked to be the owner's on every save | the Sources panel, the public footnotes and the update proposals all read one record |

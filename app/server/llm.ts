@@ -13,7 +13,9 @@ import { MOODS, MOTIF_NAMES, normalizeEmblem, type EmblemSpec } from "../shared/
 // scripts, the briefing and Studio it got facts wrong that Sonnet got right.
 export const SMALL_MODEL = "claude-haiku-5-5";
 export const LENS_MODEL = "claude-sonnet-5-6";
-export type Model = typeof SMALL_MODEL | typeof LENS_MODEL;
+/** Draws the lead picture of the briefing mail: in a comparison its drawings were clearer than Sonnet's, in fewer rounds. */
+export const DRAW_MODEL = "claude-opus-5-6";
+export type Model = typeof SMALL_MODEL | typeof LENS_MODEL | typeof DRAW_MODEL;
 /** Which model writes a lens. */
 export const lensModel = (lens: string): Model => lens === "translate" ? SMALL_MODEL : LENS_MODEL;
 /** Sonnet falls back on the server when it declines; Haiku has no server-side fallback, so it sends neither. */
