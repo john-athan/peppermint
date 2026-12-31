@@ -334,7 +334,7 @@ JSON over `/api/*`, SSE where marked. Cookie session (`__Host-peppermint`, Secur
 
 ### Activity feed
 
-`GET /api/activity?day=YYYY-MM-DD` says what a reader did on one day. It is read-only, so that any program the reader gives a token can ask. A browser session reads its own day; a program uses a device token of kind `activity` (scope `activity`), which reaches this route and no other. The token comes from `peppermint connect activity [label] [--account <name>]`, is printed once, and ends when the device is removed on the Account page.
+`GET /api/activity?day=YYYY-MM-DD` says what a reader did on one day, and what peppermint made for them. It is read-only, so that any program the reader gives a token can ask. A browser session reads its own day; a program uses a device token of kind `activity` (scope `activity`), which reaches this route and no other. The token comes from `peppermint connect activity [label] [--account <name>]`, is printed once, and ends when the device is removed on the Account page.
 
 ```sh
 curl -H "authorization: Bearer $TOKEN" "https://example.com/api/activity?day=2026-12-25"
@@ -351,7 +351,7 @@ curl -H "authorization: Bearer $TOKEN" "https://example.com/api/activity?day=202
 | `lines` | only those with `n` above 0, in the order below; `items` holds at most 5 strings of at most 90 characters |
 | `alerts` | "The reading history was cleared (N entries)", and "N sources were removed" from 10 on |
 
-The lines: `Stories read` (marked read, or 25 s of reading time and more; longest first), `Stories opened, not read`, `Stories seen in passing` (no items), `Liked`, `Disliked or hidden` (the last word on a story counts; a duel counts as neither), `Saved`, `Followed`, `Questions asked`, `Research started`, `Investigations`, `Drafts written or changed`, `Published`, `Shared links`, `Sources added`, `Rules added`, `Sources removed`, `Rules removed`, `Unsaved`, `Drafts deleted`, `Shares stopped`.
+The lines: `Stories read` (marked read, or 25 s of reading time and more; longest first), `Stories opened, not read`, `Stories seen in passing` (no items), `Liked`, `Disliked or hidden` (the last word on a story counts; a duel counts as neither), `Saved`, `Followed`, `Questions asked`, `Research started`, `Investigations`, `Drafts written or changed`, `Published`, `Shared links`, `Sources added`, `Rules added`, `Sources removed`, `Rules removed`, `Unsaved`, `Drafts deleted`, `Shares stopped`. Then what peppermint did, whether or not the app was opened: `Articles written for you`, `Briefs written for you` and `Reports collected` (the last two without items). A text written again counts on the day of its latest version.
 
 The feed reads what is stored when it is asked. A source, rule, follow or share that was added and removed again shows only as removed (a follow: not at all), and reading entries of a story that left with its source are gone. Time reports sent while offline are lost. The history export holds the recorded time and the log.
 

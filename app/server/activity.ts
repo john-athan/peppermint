@@ -1,4 +1,4 @@
-// The activity feed: what a reader did on one day, for themselves and for a program they gave an `activity` token
+// The activity feed: what a reader did on one day and what peppermint made for them, for themselves and for a program they gave an `activity` token
 // (docs/backend.md, "Activity feed"). Read-only. It also holds what the feed needs kept: the time the app was in use,
 // and a small append-only log of what would otherwise leave no trace (removals, draft edits, a cleared history).
 import { db, now } from "./db";
@@ -140,6 +140,13 @@ export function activity(owner: number, day: string): Activity {
   add("Unsaved", log("saved"));
   add("Drafts deleted", log("draft"));
   add("Shares stopped", log("share"));
+
+  // what peppermint did for the reader, last: a day nobody opened the app is still a day it worked
+  const written = (lens: string) => storyNames(`SELECT st.title, st.title_en, st.lang FROM lens_cache l JOIN stories st ON st.id = l.story_id
+    WHERE st.owner_id = ? AND l.lens = '${lens}' AND l.done = 1 AND l.created_at >= ? AND l.created_at < ? GROUP BY st.id ORDER BY min(l.created_at), st.id`);
+  add("Articles written for you", written("article"));
+  add("Briefs written for you", [], written("brief").length);
+  add("Reports collected", [], within<{ n: number }>("SELECT count(*) AS n FROM items WHERE owner_id = ? AND fetched_at >= ? AND fetched_at < ?")[0].n);
 
   const alerts: string[] = [];
   if (log("cleared").length) alerts.push(`The reading history was cleared (${log("cleared").reduce((a, n) => a + Number(n), 0)} entries)`);

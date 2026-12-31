@@ -56,6 +56,24 @@ test("a seeded day: lines in order, each story once, titles short and in English
   expect(activity(2, DAY).lines).toEqual([]);
 });
 
+test("a day the app stayed closed still tells what peppermint made", () => {
+  user(20, "Away"); user(21, "Other");
+  story(20, 201, "Erster", "de", "First"); story(20, 202, "Second"); story(21, 211, "Not mine");
+  db.query("UPDATE stories SET lang = 'de' WHERE id = 201").run(); // the pipeline fills the column as well as the tags
+  const lens = (id: number, kind: string, lang: string, at: number, done = 1) =>
+    db.query("INSERT INTO lens_cache (story_id, lens, lang, level, text, done, created_at) VALUES (?, ?, ?, 2, 'x', ?, ?)").run(id, kind, lang, done, at);
+  lens(201, "article", "de", noon); lens(201, "article", "en", noon + 1); // one story in two languages is one article
+  lens(202, "article", "de", noon + 2, 0); lens(202, "article", "en", noon - 24 * 3600_000); // unfinished, and the day before
+  lens(201, "brief", "de", noon); lens(202, "brief", "de", noon); lens(211, "article", "de", noon);
+  const src = db.query("INSERT INTO sources (owner_id, kind, name, created_at) VALUES (20, 'feed', 'Example News', 1) RETURNING id").get() as { id: number };
+  for (let i = 0; i < 3; i++) db.query("INSERT INTO items (owner_id, source_id, ext_id, title, published_at, fetched_at) VALUES (20, ?, ?, 'T', 1, ?)").run(src.id, String(i), i ? noon : 1);
+  expect(activity(20, DAY).lines).toEqual([
+    { text: "Articles written for you", n: 1, items: ["First"] },
+    { text: "Briefs written for you", n: 2, items: [] },
+    { text: "Reports collected", n: 2, items: [] },
+  ]);
+});
+
 test("a day runs from midnight to midnight in Berlin, over both clock changes", () => {
   const hours = (d: string) => { const [a, b] = dayRange(d); return (b - a) / 3600_000; };
   expect(dayRange("2026-12-25")[0]).toBe(Date.parse("2026-12-24T23:00:00Z"));
