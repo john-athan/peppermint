@@ -10,6 +10,7 @@
 import type { Database } from "bun:sqlite";
 import { timingSafeEqual } from "node:crypto";
 import type { AccountDevice, AccountLink, AccountLinkPreview, AccountMe, AccountMember, AccountPasskey, AccountRole, AccountSession, AccountState, AccountWindow, LinkPurpose } from "../../shared/accounts";
+import { readText } from "./body";
 import { MESSAGES, type Lang, type MessageKey } from "./messages";
 import { AuthError, b64u, randomToken, sha256, sha256hex, verifyAssertion, verifyRegistration, type Rp } from "./webauthn";
 
@@ -60,6 +61,7 @@ const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const IDLE_MS = 30 * DAY, MAX_MS = 180 * DAY;
 const LINK_MS: Record<Exclude<LinkPurpose, "setup">, number> = { join: 7 * DAY, recover: DAY, add: HOUR };
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no I, O, 0, 1
+const BODY_MAX = 64 * 1024;
 const STATE_CHANGING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 type Ceremony = { exp: number; kind: "register" | "login" | "window"; mode?: "setup" | "link" | "session"; account?: number; linkHash?: string; windowHash?: string };
@@ -434,8 +436,8 @@ export function createAccounts(cfg: AccountsConfig) {
   const json = (data: unknown, status = 200, headers: Record<string, string> = {}) =>
     new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers } });
   async function body(req: Request): Promise<Record<string, any>> {
-    const text = await req.text();
-    if (text.length > 64 * 1024) throw no(413, "tooLarge");
+    const text = await readText(req, BODY_MAX);
+    if (text === null) throw no(413, "tooLarge");
     if (!text) return {};
     try { const v = JSON.parse(text); if (v && typeof v === "object" && !Array.isArray(v)) return v; } catch {}
     throw no(400, "badRequest");

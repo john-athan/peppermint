@@ -62,6 +62,26 @@ describe("first run", () => {
   });
 });
 
+describe("a body past the limit", () => {
+  const send = (body: BodyInit, headers: Record<string, string> = {}) =>
+    A.handle(new Request(ORIGIN + "/api/auth/link", { method: "POST", headers: { origin: ORIGIN, ...headers }, body }), `10.9.0.${++ipn & 255}`);
+  test("is refused while it arrives, without reading the rest", async () => {
+    let pulled = 0;
+    const endless = new ReadableStream<Uint8Array>({ pull(c) { pulled++; c.enqueue(new Uint8Array(16 * 1024).fill(32)); } });
+    expect((await send(endless))!.status).toBe(413);
+    expect(pulled).toBeLessThan(10);
+  });
+  test("is refused by its declared length, and by bytes rather than characters", async () => {
+    expect((await send("{}", { "content-length": "65537" }))!.status).toBe(413);
+    expect((await send(JSON.stringify({ token: "\u20ac".repeat(30_000) })))!.status).toBe(413);
+  });
+  test("a character split across two chunks survives", async () => {
+    const bytes = new TextEncoder().encode(JSON.stringify({ token: "setup-secret", note: "\u20ac" })), cut = bytes.length - 4;
+    const two = new ReadableStream<Uint8Array>({ start(c) { c.enqueue(bytes.slice(0, cut)); c.enqueue(bytes.slice(cut)); c.close(); } });
+    expect((await send(two))!.status).toBe(200);
+  });
+});
+
 describe("the whole group", () => {
   let admin: Key, adminCookie = "", anna: Key, annaCookie = "", annaId = 0;
   test("the first passkey makes the first account, an admin, and signs in with a strict host cookie", async () => {
