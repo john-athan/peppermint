@@ -1,8 +1,9 @@
 // One SQLite file holds everything. Every row carries owner_id so more accounts can be switched on later.
 import { Database } from "bun:sqlite";
-import { mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import { mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { migrateAccounts, tableExists } from "./accounts/schema";
+import { copies, sweep } from "./slim";
 
 export const DB_PATH = process.env.PEPPERMINT_DB ?? "data/peppermint.db";
 if (DB_PATH !== ":memory:") mkdirSync(dirname(DB_PATH), { recursive: true });
@@ -295,16 +296,32 @@ export function setSetting(owner: number, key: string, value: unknown) {
   db.query("INSERT INTO settings (owner_id, key, value) VALUES (?, ?, ?) ON CONFLICT(owner_id, key) DO UPDATE SET value = excluded.value").run(owner, key, JSON.stringify(value));
 }
 
-/** Daily copy of the whole database (VACUUM INTO is a consistent snapshot while the app keeps writing). Keeps the last 7. */
+/** The process slimming the older copies, for whoever has to wait for it. */
+export let slimming: Promise<unknown> = Promise.resolve();
+function startSlimming(dir: string) {
+  // the compiled binary is its own entry; from source Bun needs the script
+  const entry = import.meta.dir.startsWith("/$bunfs") ? [] : [join(import.meta.dir, "main.ts")];
+  try {
+    // an in-memory database, so the child's imports never open the live one
+    const child = Bun.spawn([process.execPath, ...entry, "slim", dir], { env: { ...process.env, PEPPERMINT_DB: ":memory:" }, stdout: "inherit", stderr: "inherit" });
+    slimming = child.exited.then(code => { if (code) console.error(`backup slimming ended with ${code}`); });
+  } catch (e) { console.error("backup slimming did not start:", (e as Error).message); }
+}
+
+/** Daily copy of the whole database (VACUUM INTO is a consistent snapshot while the app keeps writing). Keeps the last 7,
+ *  of which all but the two newest lose their picture bytes (server/slim.ts). */
 export function backupIfDue(dir = process.env.PEPPERMINT_BACKUPS ?? join(dirname(DB_PATH), "backups"), keep = 7) {
   if (DB_PATH === ":memory:") return null;
   mkdirSync(dir, { recursive: true });
-  const files = readdirSync(dir).filter(f => /^peppermint-\d{4}-\d{2}-\d{2}\.db$/.test(f)).sort();
+  const files = copies(dir);
   const last = files.at(-1);
   if (last && Date.now() - statSync(join(dir, last)).mtimeMs < 23 * 3600_000) return null;
-  const path = join(dir, `peppermint-${new Date().toISOString().slice(0, 10)}.db`);
-  rmSync(path, { force: true });
-  db.query("VACUUM INTO ?").run(path);
-  for (const f of [...files.filter(f => join(dir, f) !== path), path.split("/").pop()!].slice(0, -keep)) rmSync(join(dir, f), { force: true });
+  const name = `peppermint-${new Date().toISOString().slice(0, 10)}.db`, path = join(dir, name);
+  sweep(dir);
+  // under its final name only when whole: a half-written file would count as one of the complete copies
+  db.query("VACUUM INTO ?").run(`${path}.tmp`);
+  renameSync(`${path}.tmp`, path);
+  for (const f of [...files.filter(f => f !== name), name].slice(0, -keep)) rmSync(join(dir, f), { force: true });
+  startSlimming(dir);
   return path;
 }

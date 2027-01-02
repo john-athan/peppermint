@@ -183,7 +183,7 @@ const SEE_RULES = `Answer with one JSON object and nothing else, in this shape:
 {"summary": "one plain sentence: what the photos show", "details": ["up to 6 concrete observations: what it is, what it is made of, its condition, its setting, anything that could be looked up"], "signs": ["text readable in the photos, word for word"], "place_hint": "the place as far as signs or the note name it, or empty", "people": 0, "faces": [{"photo": 1, "x": 0.1, "y": 0.2, "w": 0.05, "h": 0.07}], "plates": [{"photo": 1, "x": 0, "y": 0, "w": 0, "h": 0}]}
 faces and plates: every human face and every vehicle licence plate someone could recognise, as boxes in fractions of that photo's width and height (x, y the top left corner), generous rather than tight. Photos are numbered from 1 in the order given.`;
 async function see(owner: number, row: Row) {
-  const pics = db.query("SELECT id, mime, bytes FROM photos WHERE investigation_id = ? ORDER BY id").all(row.id) as { id: number; mime: string; bytes: Uint8Array }[];
+  const pics = db.query("SELECT id, mime, bytes FROM photos WHERE investigation_id = ? AND length(bytes) > 0 ORDER BY id").all(row.id) as { id: number; mime: string; bytes: Uint8Array }[];
   const lang = row.lang === "en" ? "English" : "German";
   let seen: Seen = { summary: "", details: [], signs: [], place_hint: "", people: 0, faces: [] };
   if (pics.length) {

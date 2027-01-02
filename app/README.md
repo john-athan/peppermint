@@ -52,7 +52,7 @@ and no mail. `docs/accounts.md` has the full rules.
 | `PEPPERMINT_LLM` | auto | `api`, `cli` or `off` to force a backend |
 | `PEPPERMINT_CLAUDE_BIN` | `claude` on PATH | Claude Code binary for the subscription backend |
 | `PEPPERMINT_CLI_CONCURRENCY` | `2` | Claude Code processes for reading at once (tagging gets two more of its own) |
-| `PEPPERMINT_BACKUPS` | `data/backups` | Daily `VACUUM INTO` snapshot, last 7 kept |
+| `PEPPERMINT_BACKUPS` | `data/backups` | Daily `VACUUM INTO` snapshot, last 7 kept; all but the two newest without picture bytes (`server/slim.ts`) |
 | `PEPPERMINT_DIST` | found | Built assets folder |
 | `PEPPERMINT_ADMIN_SOCKET` | unset | Unix socket for the admin API, no passkey needed (`docs/backend.md`, "Admin socket") |
 | `PEPPERMINT_NO_SCHEDULER` | unset | `1` disables the minute scheduler (tests) |

@@ -375,7 +375,7 @@ The feed reads what is stored when it is asked. A source, rule, follow or share 
 - **Deploy:** `deploy/deploy.sh` builds a Linux binary (`bun build --compile --target=bun-linux-x64`), copies it with the assets, keeps the previous build as `.prev`, restarts and checks `/healthz`.
 - **Secrets:** `/etc/peppermint.env` (root, 0600): the setup token, the SMTP login for the briefing, and an API key or Claude Code token when Claude should run on the server.
 - **Admin socket:** the same `/api/` routes as the app, on a Unix socket only root and peppermint's user can open (0600). The header `x-peppermint-owner` names the account by id or name; `GET /accounts` lists them. Nothing on the network reaches it, so ssh to the box is the key. This is how Claude tunes an account's sources, filters, topics and rules: `ssh <server> peppermint-api <account> POST /api/rules '{"action":"mute","kind":"topic","value":"Climate"}'`. A future MCP server wraps the same command. `tests/admin-socket.test.ts` holds it.
-- **Backups:** the scheduler writes a `VACUUM INTO` snapshot once a day and keeps the last 7; the database is the only state.
+- **Backups:** the scheduler writes a `VACUUM INTO` snapshot once a day and keeps the last 7; the database is the only state. All but the two newest lose their picture bytes (`server/slim.ts`, in a child process `peppermint slim <dir>`). Such a copy starts like any other: feed pictures are fetched again from their url where it still answers, photos people uploaded are missing.
 
 ## 9. Guidelines
 

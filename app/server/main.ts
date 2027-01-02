@@ -1,5 +1,6 @@
 import type { Card } from "../shared/types";
 import { backupIfDue, db, json, now, setting, setSetting } from "./db";
+import { slimOld } from "./slim";
 import * as auth from "./auth";
 import { readFields } from "./body";
 import { CONNECTORS, isYouTubeFeed, kindForUrl } from "./connectors";
@@ -856,6 +857,8 @@ route("POST", "/api/babelfisch/read", async ({ req, owner }) => {
 // `peppermint invite <name> [--admin]`, `peppermint reset-passkeys [name]`, `peppermint members`,
 // `peppermint connect <kind> [label] [--account <name>]`: the accounts module's commands against the live database.
 // They print a link, a list or a token and exit before any server or scheduler starts.
+// `peppermint slim <dir>` is the server's own child process (db.ts); it works on backup copies only.
+if (import.meta.main && process.argv[2] === "slim") process.exit(slimOld(process.argv[3]) ? 1 : 0);
 if (import.meta.main && process.argv.length > 2) {
   try {
     const out = await auth.accounts.cli(process.argv.slice(2));

@@ -147,7 +147,7 @@ export function patchMeta(owner: number, id: number, p: any): Draft {
 /* ---------- photos ---------- */
 export function photo(owner: number, pid: number, which: "orig" | "public") {
   const r = db.query(`SELECT mime, ${which === "public" ? "public_bytes" : "bytes"} AS b FROM photos WHERE id = ? AND owner_id = ?`).get(pid, owner) as { mime: string; b: Uint8Array | null } | null;
-  return r?.b ? { mime: which === "public" ? "image/jpeg" : r.mime, bytes: r.b } : null;
+  return r?.b?.length ? { mime: which === "public" ? "image/jpeg" : r.mime, bytes: r.b } : null;
 }
 export function patchPhoto(owner: number, pid: number, p: any) {
   const r = db.query("SELECT * FROM photos WHERE id = ? AND owner_id = ?").get(pid, owner) as any;
