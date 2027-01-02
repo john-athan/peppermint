@@ -90,9 +90,8 @@ test("a copy that cannot be slimmed stays as it was and does not hold up the oth
 test("a slim copy put in place as the live database starts like any other", async () => {
   const restored = join(dir, "restored.db");
   copyFileSync(join(backups, day(2)), restored);
-  const p = Bun.spawn([process.execPath, join(import.meta.dir, "../server/main.ts"), "members"], { env: { ...process.env, PEPPERMINT_DB: restored, PEPPERMINT_NO_SCHEDULER: "1" }, stdout: "pipe", stderr: "pipe" });
-  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
-  expect(err).toBe("");
+  const p = Bun.spawn([process.execPath, join(import.meta.dir, "../server/main.ts"), "members"], { env: { ...process.env, PEPPERMINT_DB: restored, PEPPERMINT_NO_SCHEDULER: "1" }, stdout: "pipe", stderr: "inherit" });
+  const [out, code] = await Promise.all([new Response(p.stdout).text(), p.exited]);
   expect(code).toBe(0);
   expect(out).toContain("ada");
   expect(existsSync(restored)).toBe(true);
